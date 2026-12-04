@@ -18,11 +18,17 @@ python -m http.server 8000
 
 网站是纯静态页面；语音播放使用浏览器语音合成，跟读识别使用浏览器 Web Speech API（支持时启用）。生词保存在本地浏览器。
 
-## 豆包 API
+## 让所有访客共用豆包 AI
 
-首次使用 AI 口语、音频转录、词语释义或文章生成时，打开「豆包 API 设置」，填写火山方舟 API Key 与模型 ID / 推理接入点 ID，然后点「验证并保存」。默认模型为 `doubao-seed-2-1-lite-260915`。可在[火山方舟控制台](https://ark.volcengine.com/region:cn-beijing/apikey)创建 API Key 并查看可用模型。
+GitHub Pages 只托管静态文件，不能安全保存共享 API Key。仓库现在包含 Vercel Serverless Function：AI 请求由 `/api/ai` 转发到火山方舟，Key 留在服务端环境变量，不会发到浏览器或提交到 GitHub。
 
-密钥和模型 ID 保存在当前浏览器的 localStorage，由浏览器直接请求火山方舟，不经过本网站服务器，也不会提交到 GitHub。不要在公共设备保存密钥。公开网站的访客需要各自配置自己的 API Key，并在方舟控制台开通对应模型服务。
+部署共享版：
 
-听力资料可导入音频与 TXT/SRT/VTT 文字稿；SRT/VTT 时间戳可用于按句跳转。无字幕的 MP3/WAV/AAC/M4A 音频可点豆包转录与翻译。英语点词查释义使用 Free Dictionary API；读音也会显示可用的音频发音项。浏览器没有相应朗读音色时会退回系统语音。
+1. 在 [Vercel](https://vercel.com/new) 导入此 GitHub 仓库，Framework 选 **Other**，保留 `api/` 函数。
+2. 在 Vercel 项目的 Environment Variables 添加 `ARK_API_KEY`，值为火山方舟新创建的 API Key。可选添加 `ARK_MODEL`；默认值为 `doubao-seed-2-1-lite-260915`。
+3. 重新部署，然后把 Vercel 给出的项目网址分享给访客。这个网址同时托管网页和 `/api/ai`；旧 GitHub Pages 地址仍只是静态版，没有共享 AI 后端。
+
+公开 AI 会由网站所有者的火山方舟账户承担用量。后端对每个请求做长度限制，并设置了基础的每 IP 请求频率限制；上线后仍应在火山方舟控制台设置用量或账单告警。
+
+听力资料可导入音频与 TXT/SRT/VTT 文字稿；SRT/VTT 时间戳可用于按句跳转。共享版豆包转录支持 MP3/WAV/AAC/M4A，小文件上限 2.5 MB。英语点词查释义使用 Free Dictionary API；读音也会显示可用的音频发音项。浏览器没有相应朗读音色时会退回系统语音。
 
