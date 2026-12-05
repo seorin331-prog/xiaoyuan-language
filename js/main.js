@@ -4,6 +4,7 @@ import { dispatch, onChange, setRenderer } from "./dispatch.js";
 import { openQuota, closeSheet } from "./sheets.js";
 import { save, state } from "./store.js";
 import { dayKey, esc } from "./util.js";
+import { ui } from "./session.js";
 import { render } from "./views.js";
 import { streakFrom, weekCount } from "./progress.js";
 
@@ -78,6 +79,43 @@ function draw() {
     page.innerHTML = `<h1 class="page-title">这一页没有打开</h1><p class="warn">${esc(error.message || "未知错误")}</p>`;
   }
   hydrate();
+  bindMapSlider();
+}
+
+function bindMapSlider() {
+  const viewport = document.getElementById("map-viewport");
+  if (!viewport) return;
+  const pages = [...viewport.querySelectorAll(".map-page")];
+  if (!pages.length) return;
+  const heading = document.getElementById("map-range");
+  const totalLine = document.getElementById("map-total");
+  const slider = viewport.closest(".map-slider");
+  const prev = slider?.querySelector("[data-dir='-1']");
+  const next = slider?.querySelector("[data-dir='1']");
+  const total = Number(viewport.dataset.total) || pages.length * 7;
+  const show = (index) => {
+    const safe = Math.max(0, Math.min(pages.length - 1, index));
+    ui.mapPage = safe;
+    const start = pages[safe].dataset.start;
+    const end = Number(pages[safe].dataset.end);
+    if (heading) heading.textContent = start === String(end) ? `第 ${start} 天` : `第 ${start}-${end} 天`;
+    if (totalLine) totalLine.hidden = end < total;
+    if (prev) prev.disabled = safe === 0;
+    if (next) next.disabled = safe === pages.length - 1;
+    return safe;
+  };
+  let frame = 0;
+  viewport.addEventListener("scroll", () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const width = viewport.clientWidth || 1;
+      show(Math.round(viewport.scrollLeft / width));
+    });
+  }, { passive: true });
+  const start = show(Number(viewport.dataset.initial) || 0);
+  requestAnimationFrame(() => {
+    viewport.scrollLeft = start * (viewport.clientWidth || 0);
+  });
 }
 
 async function hydrate() {

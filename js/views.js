@@ -71,7 +71,7 @@ function home() {
   return `<header class="greet"><div><div class="eyebrow">${ko ? `A LITTLE KOREAN · DAY ${String(dayNo).padStart(2, "0")}` : "REAL ENGLISH · LISTEN & LEARN"}</div>
     <h1 class="title">${ko ? "早上好，小源" : "今天想听点什么？"}</h1>
     <p class="sub">${ko ? "跟着小源在澄桥生活 90 天，每天学会一句能用的话。" : "从你感兴趣的内容出发，听懂一句，再把它练会。"}</p></div><div class="greet-avatar">${xiaoyuan(face)}</div></header>
-    ${ko ? `<div class="section-head"><h3>学习地图</h3><span class="pill">点一天就开始 · ${doneDays}/7</span></div>${mapCells()}` : ""}
+    ${ko ? mapCells() : ""}
     <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary" href="${href}">${action}</a></div><div class="hero-art">${scene(ko ? "diary" : "cup", dayNo)}</div></section>
     <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/7 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
@@ -203,19 +203,41 @@ function grammarCard(item, day) {
   return `<article class="card"><span class="pill">${day ? `第 ${day} 天` : "语法库"}</span><h2>${esc(item.title)}</h2><p>${esc(item.structure)}</p><p>${esc(item.attach)}</p>${item.examples.map((example) => `<p><button type="button" class="word" data-act="word" data-word="${esc(example.ko.split(" ")[0])}" data-lang="ko" data-sentence="${esc(example.ko)}" data-zh="${esc(example.zh)}">${esc(example.ko)}</button><br><small>${esc(example.zh)}</small> <button type="button" data-act="say" data-text="${esc(example.ko)}" data-lang="ko">听</button></p>`).join("")}<p>${esc(item.drill.prompt)}</p><div class="choices">${item.drill.choices.map((choice) => `<button type="button" data-act="drill" data-day="${day || ""}" data-out="${esc(choice.out)}">${esc(choice.x)}</button>`).join("")}</div><p id="drill-${day || item.id}"></p></article>`;
 }
 
+function mapRange(index, total) {
+  const start = index * 7 + 1;
+  const end = Math.min(total, start + 6);
+  return { start, end, label: start === end ? `第 ${start} 天` : `第 ${start}-${end} 天` };
+}
+
+function dayCard(day, title) {
+  const open = day <= 7 && dayUnlocked(state, day);
+  const done = dayDone(state, day);
+  const current = open && !done && day === nextOpenDay();
+  const number = `<b class="day-no"><span class="day-affix">第</span><span class="day-num">${day}</span><span class="day-affix">天</span></b>`;
+  const name = `<span class="day-title">${esc(title || "")}</span>`;
+  if (!open) {
+    const note = day > 7 ? "先学完前 7 天" : `完成第 ${day - 1} 天`;
+    const hint = day > 7 ? "第 8–90 天以后陆续开放，这一版先学完前 7 天" : `完成第 ${day - 1} 天后可以开始`;
+    return `<article class="day locked" title="${esc(hint)}">${number}${name}<small>${note}</small></article>`;
+  }
+  const progress = `${(state.diaryDays[day]?.steps || []).length}/6`;
+  return `<a class="day ${done ? "done" : ""} ${current ? "current" : ""}" href="#/diary/${day}/0">${number}${name}<small>${done ? "✓" : progress}</small></a>`;
+}
+
 function mapCells() {
-  const cells = catalog.dayTitles.slice(1).map((title, index) => {
-    const day = index + 1;
-    const open = day <= 7 && dayUnlocked(state, day);
-    const done = dayDone(state, day);
-    const current = open && !done && day === nextOpenDay();
-    if (!open) {
-      const note = day > 7 ? "第 8–90 天以后陆续开放，这一版先学完前 7 天" : `完成第 ${day - 1} 天后可以开始`;
-      return `<article class="day locked"><b>第 ${day} 天</b><span>${esc(title)}</span><small>${note}</small></article>`;
-    }
-    return `<a class="day ${done ? "done" : ""} ${current ? "current" : ""}" href="#/diary/${day}/0"><b>第 ${day} 天</b><span>${esc(title)}</span><small>${done ? "六步完成" : `${(state.diaryDays[day]?.steps || []).length}/6`}</small></a>`;
+  const titles = catalog.dayTitles.slice(1);
+  const total = titles.length;
+  const pages = Math.ceil(total / 7);
+  const focus = Math.min(total, Math.max(1, nextOpenDay()));
+  const initial = Number.isInteger(ui.mapPage) ? ui.mapPage : Math.floor((focus - 1) / 7);
+  const safe = Math.max(0, Math.min(pages - 1, initial));
+  const heading = mapRange(safe, total);
+  const slides = Array.from({ length: pages }, (_, index) => {
+    const range = mapRange(index, total);
+    const cards = titles.slice(range.start - 1, range.end).map((title, offset) => dayCard(range.start + offset, title)).join("");
+    return `<div class="map-page" data-start="${range.start}" data-end="${range.end}">${cards}</div>`;
   }).join("");
-  return `<div class="days">${cells}</div>`;
+  return `<section class="map-slider" aria-label="学习地图"><div class="map-head"><button type="button" class="map-arrow" data-act="map-page" data-dir="-1" aria-label="前 7 天" ${safe === 0 ? "disabled" : ""}>‹</button><h3 id="map-range">${heading.label}</h3><button type="button" class="map-arrow" data-act="map-page" data-dir="1" aria-label="后 7 天" ${safe === pages - 1 ? "disabled" : ""}>›</button></div><div class="map-viewport" id="map-viewport" data-total="${total}" data-initial="${safe}">${slides}</div><p id="map-total" class="map-total" ${heading.end === total ? "" : "hidden"}>第 ${total} 天 / 共 ${total} 天</p></section>`;
 }
 
 function diaryMap() {
