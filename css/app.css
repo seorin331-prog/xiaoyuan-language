@@ -375,3 +375,24 @@ body {
 .explain-chunks li span { color: #6d7b72; font-size: 12px; line-height: 1.6; }
 .explain-tone a { display: inline-block; margin-top: 8px; text-decoration: none; }
 .explain-ai { width: 100%; margin-top: 14px; border-radius: 999px; padding: 12px; }
+
+/* Grammar library (TOPIK 1-6): category chips, level/sort filters, rows. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip { background: #fffdf8; color: #3D5A48; border: 2px solid #f3e6c8; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.chip.on { background: #FDE8EE; border-color: #F9A8B8; color: #6d3140; }
+.grammar-filters { flex-wrap: wrap; gap: 10px; align-items: center; }
+.filter-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.grammar-group { font-size: 15px; margin: 18px 0 8px; color: #3D5A48; }
+.grammar-row { padding: 0; overflow: hidden; }
+.grammar-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; background: none; border: 0; padding: 12px 14px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.grammar-head:hover { background: #FFF6E3; }
+.grammar-row.open .grammar-head { background: #FDE8EE; }
+.grammar-title { font-size: 16px; font-weight: 800; }
+.grammar-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.level-badge { background: #E7F6EE; color: #3D5A48; }
+.grammar-row .freq { color: #F5C542; letter-spacing: 1px; font-size: 13px; }
+.grammar-meaning { color: #6d7b72; font-size: 13px; }
+.grammar-detail { border-top: 2px dashed #F9A8B8; padding: 12px 14px; }
+.grammar-detail .card { box-shadow: none; border: 1px solid #f3e6c8; }
+.grammar-detail #grammar-ai-out { margin: 10px 0; }
+.grammar-detail #grammar-ai-out h3 { font-size: 14px; margin: 12px 0 4px; }
