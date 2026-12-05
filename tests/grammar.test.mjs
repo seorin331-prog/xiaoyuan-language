@@ -39,7 +39,7 @@ assert.ok(GRAMMAR_CATEGORIES.includes(entry.category), `${id} category`);
 assert.ok(entry.meaning, `${id} meaning`);
 }
 const days = entries.filter((item) => item.day).map((item) => item.day).sort((a, b) => a - b);
-assert.deepEqual(days, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7]);
+assert.deepEqual(days, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 15, 27]);
 });
 
 test("grammar: full library loads, 393 entries, exact per-level counts", async () => {
