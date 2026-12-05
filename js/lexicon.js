@@ -16,6 +16,9 @@ for (const pack of catalog.packs) pack.words.forEach((word) => add({ ...word, la
 for (const piece of [...catalog.lessons, ...catalog.dramas, ...catalog.podcasts, ...catalog.radios]) {
   (piece.words || []).forEach((word) => add({ ...word, lang: piece.lang || "en", sourceLesson: piece.title }));
 }
+for (const book of catalog.wordbooks || []) {
+  book.words.forEach((word) => add({ ...word, lang: book.lang, sourceLesson: book.title }));
+}
 
 export function lookup(word, lang) {
   return words.get(`${lang}:${String(word || "").toLowerCase()}`) || null;
