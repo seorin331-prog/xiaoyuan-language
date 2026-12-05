@@ -69,7 +69,7 @@ test("structured word explanation tolerates half-width colons and missing fields
 
 test("structured word explanation parses English root, phrases and same-root words", () => {
   const parsed = parseWordExplanation(`词性：动词\n音标：/əˈbændən/\n中文意思：放弃、抛弃\n词根：来自拉丁语 ab-（离开）+ bandon（控制），本义是“交出控制、放弃”。\n常用短语：give up on | 放弃；abandon oneself to | 沉溺于\n同根词：abandonment（名词）放弃、遗弃；abandoned（形容词）被遗弃的\n例句1：They had to abandon the project. | 他们不得不放弃这个项目。`);
-  assert.equal(parsed.root.slice(0, 4), "来自拉丁语");
+  assert.equal(parsed.root.slice(0, 5), "来自拉丁语");
   assert.equal(parsed.phrases.length, 2);
   assert.equal(parsed.phrases[0].text, "give up on");
   assert.equal(parsed.phrases[0].zh, "放弃");
