@@ -18,6 +18,32 @@ let render = () => {};
 let shadowMode = "lag";
 let extensiveTimer = 0;
 
+// Import page drag-and-drop: dropping audio/video onto the dropzone fills the
+// hidden file input, so the existing 保存到资料库 flow picks it up unchanged.
+if (typeof document !== "undefined") {
+  document.addEventListener("dragover", (event) => {
+    const zone = event.target?.closest?.("#import-dropzone");
+    if (zone) { event.preventDefault(); zone.classList.add("over"); }
+  });
+  document.addEventListener("dragleave", (event) => {
+    const zone = event.target?.closest?.("#import-dropzone");
+    if (zone) zone.classList.remove("over");
+  });
+  document.addEventListener("drop", (event) => {
+    const zone = event.target?.closest?.("#import-dropzone");
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.remove("over");
+    const input = document.getElementById("media-file");
+    const files = event.dataTransfer?.files;
+    if (input && files?.length) {
+      input.files = files;
+      const hint = document.getElementById("dropzone-hint");
+      if (hint) hint.textContent = `已选：${files[0].name}（共 ${files.length} 个文件，只用第一个）`;
+    }
+  });
+}
+
 export function setRenderer(fn) {
   render = fn;
 }
@@ -798,7 +824,7 @@ async function saveImport() {
   }
   if (image) {
     await idbPut(`${id}-image`, image);
-    reason = "图片已保存在这台设备。可以用它生成一段练习。";
+    reason = "图片已保存在这台设备。";
   }
   if (url.trim()) {
     const linked = linkStatus(url);
@@ -819,7 +845,10 @@ async function saveImport() {
   save();
   if (status) status.textContent = reason;
   toast(reason);
-  if (media && lines.length) location.hash = `#/listen/${id}/0`;
+  // Anything that is ready with sentences goes straight into LS100 step 0
+  // (vocab preview → blind listen → intensive listen → shadowing).
+  // Audio-only imports stay here: they still need subtitles first.
+  if (itemStatus === "ready" && lines.length) location.hash = `#/listen/${id}/0`;
   else render();
 }
 
