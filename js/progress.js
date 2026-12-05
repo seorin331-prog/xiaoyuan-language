@@ -1,4 +1,5 @@
-export const INTERVALS = [1, 3, 7, 14, 30];
+export const INTERVALS = [0, 1, 2, 4, 7, 15];
+
 export const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 export function prevDay(key) {
@@ -36,12 +37,17 @@ export function streakFrom(dates, today) {
   return count;
 }
 
+// Grade 2 （认识）: advance one interval. Grade 1 （模糊）: stay, due tomorrow.
+// Grade 0 （不认识）: back to interval 0, due today, counts as a miss.
+// streak counts consecutive correct (grade 2) answers: 1 = 眼熟， 2+ = 掌握.
 export function scheduleWord(word, grade, today) {
-  const next = { ...word, reviews: (word.reviews || 0) + 1, lastGrade: grade };
+  const next = { ...word, reviews: (word.reviews || 0) + 1, lastGrade: grade, lastReviewed: today };
   let index = word.intervalIndex ?? -1;
   if (grade === 0) {
     index = 0;
     next.lapses = (word.lapses || 0) + 1;
+    next.wrongCount = (word.wrongCount || 0) + 1;
+    next.streak = 0;
     next.unstable = true;
     next.intervalIndex = index;
     next.intervalDays = INTERVALS[0];
@@ -50,6 +56,7 @@ export function scheduleWord(word, grade, today) {
   }
   if (grade === 1) {
     next.unstable = true;
+    next.streak = 0;
     next.intervalIndex = Math.max(index, 0);
     next.intervalDays = 1;
     next.due = nextDay(today, 1);
@@ -60,8 +67,20 @@ export function scheduleWord(word, grade, today) {
   next.intervalIndex = index;
   next.intervalDays = INTERVALS[index];
   next.due = nextDay(today, INTERVALS[index]);
+  next.streak = (word.streak || 0) + 1;
   next.unstable = (next.lapses || 0) >= 2;
   return next;
+}
+
+export function familiarity(word) {
+  const streak = word?.streak || 0;
+  if (streak >= 2) return "掌握";
+  if (streak === 1) return "眼熟";
+  return "新词";
+}
+
+export function isMastered(word) {
+  return familiarity(word) === "掌握";
 }
 
 export function dayDone(state, day) {
@@ -96,7 +115,7 @@ export function recommendLesson(lessons, progressById = {}) {
 }
 
 export function masteredCount(words = []) {
-  return words.filter((word) => (word.intervalIndex ?? -1) >= 3).length;
+  return words.filter((word) => familiarity(word) === "掌握").length;
 }
 
 export function dueWords(words, today) {
