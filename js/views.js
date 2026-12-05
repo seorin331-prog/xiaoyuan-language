@@ -77,7 +77,7 @@ function home() {
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
     ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="modules">${catalog.lessons.map((item, index) => `<a class="card module" href="#/listen/${item.id}/0">${artCopy("cup", index, item.title, `${item.cefr} · ${item.theme} · 约 ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
     <div class="section-head"><h3>我的生词本</h3><button type="button" class="ghost" data-go="#/vocab">查看全部 →</button></div>
-    <div class="card">${preview.length ? preview.map((word) => `<button type="button" class="pill" data-act="word" data-word="${esc(word.word)}" data-lang="${lang()}">${esc(word.word)} · ${esc(word.meaning || "")}</button>`).join("　") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好。")}</div>`;
+    <div class="card">${preview.length ? preview.map((word) => `<button type="button" class="pill" data-act="word" data-word="${esc(word.word)}" data-lang="${lang()}">${esc(word.word)} · ${esc(word.meaning || "")}</button>`).join("　") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好 ✦ 到期了，就来复习。")}</div>`;
 }
 
 function studyPulse() {
@@ -250,7 +250,7 @@ function diaryMap() {
 
 function vocab() {
   const list = words();
-  return page(lang() === "ko" ? "韩语" : "英语", "生词本", `<div class="page-hero">${scene("vocab")}<p>把课文里想记住的词收在这里。到期了，就去复习。</p></div><div class="bar"><input id="word-search" placeholder="搜索" data-act="filter-words"><button type="button" data-act="print-vocab">导出 PDF</button><span id="pdf-status" class="sub"></span><a class="secondary" href="#/review">复习到期的</a></div><div class="cards" id="word-list">${list.length ? list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(word.sourceLesson || "")} · ${word.due <= dayKey() ? "今天到期" : `下次 ${esc(word.due)}`}</small></article>`).join("") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好。")}</div><h2>句子</h2>${sentencesHtml()}`);
+  return page(lang() === "ko" ? "韩语" : "英语", "生词本", `<div class="page-hero">${scene("vocab")}<p>把课文里想记住的词收在这里。到期了，就去复习。</p></div><div class="bar"><input id="word-search" placeholder="搜索" data-act="filter-words"><button type="button" data-act="print-vocab">导出 PDF</button><span id="pdf-status" class="sub"></span><a class="secondary" href="#/review">复习到期的</a></div><div class="cards" id="word-list">${list.length ? list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(word.sourceLesson || "")} · ${word.due <= dayKey() ? "今天到期" : `下次 ${esc(word.due)}`}</small></article>`).join("") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好 ✦ 到期了，就来复习。")}</div><h2>句子</h2>${sentencesHtml()}`);
 }
 
 function sentencesHtml() {
@@ -379,19 +379,45 @@ function gistHtml(piece) {
 }
 
 function importer() {
-  return page(lang() === "ko" ? "韩语转写" : "英语转写", "导入", `<p>最小用法：上传一段音频，再上传 SRT 或 VTT 字幕，就会进入四步精听。播放的是你的文件，不会重新合成。本地文本、图片和 EPUB 仍留在这台设备上。还没有接口的链接会标明尚未连接。</p>
-    <form class="card" id="import-form">
-      <label>音频或视频<input id="media-file" type="file" accept="audio/*,video/*"></label>
-      <label>文本、字幕或 EPUB<input id="text-file" type="file" accept=".txt,.srt,.vtt,.epub,text/plain"></label>
-      <label>图片<input id="image-file" type="file" accept="image/*"></label>
-      <textarea id="import-text" rows="5" placeholder="也可以直接粘贴文字稿"></textarea>
-      <label>链接<input id="import-url" placeholder="YouTube / RSS / 播客链接"></label>
-      <div class="grid-3"><input id="gen-scene" placeholder="场景，例如问路"><input id="gen-topic" placeholder="话题"><select id="gen-level">${(lang() === "ko" ? ["TOPIK 1", "TOPIK 2"] : ["A1", "A2", "B1", "B2", "C1", "C2"]).map((level) => `<option>${level}</option>`).join("")}</select></div>
-      <div class="bar"><button type="button" class="primary" data-act="save-import">保存到资料库</button><button type="button" data-act="transcribe">转写</button><button type="button" data-act="generate">按场景生成</button></div>
-      <p id="import-status" class="muted"></p>
+  const ko = lang() === "ko";
+  const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>尚未连接</em></span>`).join("");
+  return page(ko ? "韩语转写" : "英语转写", "导入", `<div class="import-hero"><span class="import-face">${xiaoyuan("happy")}</span><div><p class="import-tagline">把你喜欢的内容拿来学，听起来才不累 ⛵</p><p class="sub">听点点最重要的不是替你挑教材，而是让你把本来就关心的内容拿来学。内容有吸引力，才更容易反复听、反复练。</p><p class="import-flow"><span>导入之后</span><b>转录完成</b><i>→</i><b>看字幕和翻译</b><i>→</i><b>按句重听</b><i>→</i><b>拆成小段练习</b></p></div></div>
+    <form id="import-form">
+      <div class="import-grid">
+        <section class="card import-card">
+          <h3>🔗 链接导入</h3>
+          <p class="sub">单条内容可以直接学；频道、播客和播放列表可以长期订阅。</p>
+          <div class="platform-chips">${chips}</div>
+          <p class="sub">这些平台还没有单独的数据接口，现在还抓不到内容。先把链接存为订阅，等连上再学；想马上学，就用右边的本地文件或下面的自己定制。</p>
+          <label class="field-label" for="import-url">粘贴链接</label>
+          <input id="import-url" placeholder="YouTube / Apple Podcasts / RSS / Bilibili / 抖音 / 小红书">
+          <h4>订阅</h4>${state.subscriptions.map((item) => `<article class="import-sub"><b>${esc(item.title)}</b><p>${esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
+        </section>
+        <section class="card import-card">
+          <h3>📂 上传自己的素材</h3>
+          <p class="sub">本地文件都留在这台设备上，不会上传到别处。</p>
+          <label class="dropzone" id="import-dropzone" for="media-file"><span class="dropzone-icon">🎧</span><b>把音频或视频拖到这里，或点一下选择文件</b><small id="dropzone-hint">MP3 / WAV / AAC / M4A 可以自动转写（2.5 MB 以内）；视频可以播放，相册视频也一样从这里传</small><input id="media-file" type="file" accept="audio/*,video/*"></label>
+          <label class="field-label" for="text-file">文本、字幕或 EPUB</label>
+          <input id="text-file" type="file" accept=".txt,.srt,.vtt,.epub,text/plain">
+          <small class="field-hint">TXT / SRT / VTT / EPUB，EPUB 会自动抽出章节文字。</small>
+          <label class="field-label" for="image-file">图片</label>
+          <input id="image-file" type="file" accept="image/*">
+          <small class="field-hint">图片先存在这台设备上。</small>
+          <p class="field-hint">百度网盘文件：先把文件下载到这台设备，再从上面上传。网盘直连尚未连接。</p>
+          <label class="field-label" for="import-text">直接粘贴文字稿</label>
+          <textarea id="import-text" rows="4" placeholder="粘贴原文，保存后会自动按句拆开，逐句精听"></textarea>
+          <div class="bar import-actions"><button type="button" class="primary" data-act="save-import">保存到资料库</button><button type="button" class="secondary" data-act="transcribe">转写</button></div>
+          <p id="import-status" class="import-status"></p>
+        </section>
+      </div>
+      <section class="card import-card">
+        <h3>✦ 自己定制</h3>
+        <p class="sub">没有现成材料？写一段文字，或者让 AI 按场景生成一段原创练习。只做英语和韩语，免费、无限用。</p>
+        <div class="grid-3"><label class="field-label" for="gen-scene">场景<input id="gen-scene" placeholder="场景，例如问路"></label><label class="field-label" for="gen-topic">话题<input id="gen-topic" placeholder="话题"></label><label class="field-label" for="gen-level">难度<select id="gen-level">${(ko ? ["TOPIK 1", "TOPIK 2"] : ["A1", "A2", "B1", "B2", "C1", "C2"]).map((level) => `<option>${level}</option>`).join("")}</select></label></div>
+        <div class="bar"><button type="button" class="primary" data-act="generate">按场景生成</button></div>
+      </section>
     </form>
-    <h2>订阅</h2>${state.subscriptions.map((item) => `<article class="card"><b>${esc(item.title)}</b><p>${esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
-    <h2>我的文件</h2><div class="cards">${state.imports.map((item) => `<a class="card" href="#/source/${item.id}"><b>${esc(item.title)}</b><small>${esc(item.lang)} · ${esc(item.status)}</small><span>${esc(item.reason || "")}</span></a>`).join("") || "<p class='muted'>还没有导入。</p>"}</div>`);
+    <h2>我的文件</h2><div class="cards">${state.imports.map((item) => `<a class="card" href="#/source/${item.id}"><b>${esc(item.title)}</b><small>${esc(item.lang)} · ${esc(item.status)}</small><span>${esc(item.reason || "")}</span></a>`).join("") || "<p class='muted'>还没有导入。传一段你喜欢的音频，或者贴一段文字，小源陪你把它变成精听。</p>"}</div>`);
 }
 
 function drama() {
