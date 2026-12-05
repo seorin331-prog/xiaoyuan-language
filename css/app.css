@@ -29,7 +29,16 @@ a.round { display:grid; place-items:center; text-decoration:none; }
 .huge { border:0; background:transparent; font:600 42px "Noto Sans KR",sans-serif; color:var(--green); }
 .edit-row { display:grid; gap:6px; margin:8px 0; }
 .chat { height:290px; }
-#sheet .modal { width:min(560px,100%); }
+#sheet .modal { position:relative; width:min(560px,100%); }
+.modal-x { position:absolute; top:12px; right:12px; z-index:2; width:36px; height:36px; border-radius:50%; background:#f0efe9; color:#202b27; font-size:22px; line-height:1; }
+.sheet-head { padding-right:44px; }
+.sheet-head h2 { margin:0; }
+.player-progress { display:inline-flex; align-items:center; gap:6px; min-width:160px; flex:1 1 180px; font-size:12px; color:var(--muted); }
+.player-progress input { flex:1; min-width:90px; accent-color:#547663; }
+.day.locked { opacity:1; background:#f4f3ee; }
+.day.locked small { display:block; font-size:11px; line-height:1.45; color:#5c675e; margin-top:6px; }
+.miss-note { color:#7b5d23; margin:0; }
+.locked-teaser p { color:#5c675e; }
 @media (min-width:900px) {
   .cards { grid-template-columns:1fr 1fr; }
   .list { grid-template-columns:1fr; }

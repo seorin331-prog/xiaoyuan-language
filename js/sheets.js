@@ -2,7 +2,7 @@ import { askAI } from "./api.js";
 import { speak } from "./audio.js";
 import { englishGloss, lessonLines, relatedPhrases } from "./en-gloss.js";
 import { lookup, phrasesIn } from "./lexicon.js";
-import { addWord, state } from "./store.js";
+import { addWord, hasWord, state } from "./store.js";
 import { detectSpeech, esc, toast } from "./util.js";
 
 export function closeSheet() {
@@ -13,17 +13,17 @@ export function closeSheet() {
 export function openSheet(html) {
   const root = document.getElementById("sheet");
   if (!root) return;
-  root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog">${html}</div></div>`;
+  root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true"><button type="button" class="modal-x" data-act="close-sheet" aria-label="关闭">×</button>${html}</div></div>`;
 }
 
 export function openQuota() {
-  openSheet(`<header class="sheet-head"><h2>朗读额度已用完</h2><button type="button" class="ghost" data-act="close-sheet">关闭</button></header><p>豆包语音合成的免费额度已经用完。本站已停止所有朗读请求，不会继续按量计费。跟读、生词、讲解和其他学习功能仍然可以免费使用。</p>`);
+  openSheet(`<header class="sheet-head"><h2>朗读额度已用完</h2></header><p>豆包语音合成的免费额度已经用完。本站已停止所有朗读请求，不会继续按量计费。跟读、生词、讲解和其他学习功能仍然可以免费使用。</p>`);
 }
 
 export function openLink(link) {
   if (!link) return;
   const lang = state.activeLang;
-  openSheet(`<header class="sheet-head"><h2>${esc(link.kind)} · ${esc(link.phrase)}</h2><button type="button" class="ghost" data-act="close-sheet">关闭</button></header>
+  openSheet(`<header class="sheet-head"><h2>${esc(link.kind)} · ${esc(link.phrase)}</h2></header>
     <p>${esc(link.why)}</p>
     <p class="rule">${esc(link.rule)}</p>
     <p class="muted">表面读法：${esc(link.surface || link.fast)}</p>
@@ -45,7 +45,7 @@ export async function openWord(word, lang, sentence = "", zh = "") {
   const pos = known?.pos || gloss?.pos || "";
   const example = known?.example && known.example !== sentence ? known.example : (other?.text || "");
   const exampleZh = example === known?.example ? (known?.exampleZh || "") : (other?.zh || "");
-  openSheet(`<header class="sheet-head"><h2>${esc(word)}</h2><button type="button" class="ghost" data-act="close-sheet">关闭</button></header><div id="word-body"></div>`);
+  openSheet(`<header class="sheet-head"><h2>${esc(word)}</h2></header><div id="word-body"></div>`);
   const body = document.getElementById("word-body");
   if (!body) return;
   if (!meaning && lang === "ko") body.innerHTML = "<p>正在查这个词…</p>";
@@ -71,13 +71,13 @@ export async function openWord(word, lang, sentence = "", zh = "") {
     <div class="bar">
       <button type="button" class="secondary" data-act="say" data-text="${esc(word)}" data-lang="${lang}">朗读</button>
       ${example ? `<button type="button" class="secondary" data-act="say" data-text="${esc(example)}" data-lang="${lang}">读例句</button>` : `<button type="button" class="secondary" data-act="say" data-text="${esc(sentence || word)}" data-lang="${lang}">读原句</button>`}
-      <button type="button" class="primary" data-act="save-word" data-word="${esc(word)}" data-lang="${lang}" data-meaning="${esc(shown)}" data-pos="${esc(pos)}" data-ipa="${esc(ipa)}" data-example="${esc(sentence || example)}" data-sentence="${esc(sentence)}">加入生词本</button>
+      ${hasWord(lang, word) ? `<button type="button" class="secondary" data-act="remove-word" data-word="${esc(word)}" data-lang="${lang}">已收藏 · 移除</button>` : `<button type="button" class="primary" data-act="save-word" data-word="${esc(word)}" data-lang="${lang}" data-meaning="${esc(shown)}" data-pos="${esc(pos)}" data-ipa="${esc(ipa)}" data-example="${esc(sentence || example)}" data-sentence="${esc(sentence)}">加入生词本</button>`}
     </div>`;
 }
 
 export async function openExplain(line, lang) {
   const speech = lang === "ko" ? (line.speech || detectSpeech(line.text)) : null;
-  openSheet(`<header class="sheet-head"><h2>这句话</h2><button type="button" class="ghost" data-act="close-sheet">关闭</button></header>
+  openSheet(`<header class="sheet-head"><h2>这句话</h2></header>
     <p class="src">${esc(line.text)}</p><p>${esc(line.zh || "")}</p>
     <p>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么。"))}</p>
     <ul>${(line.chunks || []).map((chunk) => `<li>${esc(chunk.text)} · ${esc(chunk.note)}</li>`).join("") || "<li>可以按意群再听一遍。</li>"}</ul>

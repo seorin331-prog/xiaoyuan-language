@@ -6,6 +6,7 @@ import { clip } from "./util.js";
 
 let token = 0;
 let current = null;
+let hold = false;
 let onQuota = () => {};
 const cache = new Map();
 
@@ -13,13 +14,38 @@ export function setQuotaHandler(fn) {
   onQuota = fn;
 }
 
+function lessonMedia() {
+  if (typeof document === "undefined") return null;
+  return document.getElementById("media");
+}
+
 export function stopAudio() {
+  hold = false;
   token += 1;
   if (current) {
     current.pause();
     current = null;
   }
+  const media = lessonMedia();
+  if (media && !media.paused) media.pause();
   if (globalThis.speechSynthesis) speechSynthesis.cancel();
+}
+
+export function togglePause() {
+  hold = !hold;
+  const nodes = [current, lessonMedia()].filter(Boolean);
+  if (hold) {
+    nodes.forEach((node) => { try { node.pause(); } catch { /* ignore */ } });
+    if (globalThis.speechSynthesis?.speaking) speechSynthesis.pause();
+  } else {
+    nodes.forEach((node) => { try { node.play(); } catch { /* ignore */ } });
+    if (globalThis.speechSynthesis?.paused) speechSynthesis.resume();
+  }
+  return hold;
+}
+
+export function playbackPaused() {
+  return hold;
 }
 
 export function setRate(rate) {
@@ -121,6 +147,7 @@ function playUrl(url, rate, my) {
     };
     audio.onended = finish;
     audio.onpause = () => {
+      if (hold && my === token && !audio.ended) return;
       if (my !== token || audio.ended || audio.currentTime > 0.05) finish();
     };
     audio.onerror = () => { if (!settled) { settled = true; reject(new Error("播放失败")); } };

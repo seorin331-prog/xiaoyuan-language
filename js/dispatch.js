@@ -1,14 +1,14 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, linkStatus, transcribeFile } from "./api.js";
-import { loopSpeak, setRate, speak, speakSequence, stopAudio } from "./audio.js";
+import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
-import { parseCefr } from "./progress.js";
+import { parseCefr, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
 import { closeSheet, fillExplain, openExplain, openLink, openWord, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
-import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, importData, lessonProgress, markStep, removeDevice, save, scheduleBare, setPrimary, state } from "./store.js";
+import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
 import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
@@ -39,7 +39,14 @@ async function run(act, el) {
   if (act === "ai-explain") return fillExplain(el.dataset.text, el.dataset.zh, el.dataset.lang);
   if (act === "link") return openLink(linksFor(el.dataset.piece, el.dataset.line)[Number(el.dataset.n)]);
   if (act === "explain") return explainCurrent(el);
-  if (act === "stop") return stopAudio();
+  if (act === "stop") { const status = document.getElementById("player-status"); if (status) status.textContent = "已停止"; return stopAudio(); }
+  if (act === "pause") {
+    const held = togglePause();
+    el.textContent = held ? "继续" : "暂停";
+    const status = document.getElementById("player-status");
+    if (status) status.textContent = held ? "已暂停" : "继续播放";
+    return;
+  }
   if (act === "checkin") { checkIn("home"); toast("今天已打卡"); return render(); }
   if (act === "hangul-tab") { ui.hangulTab = el.dataset.tab; return render(); }
   if (act === "stroke") return stroke(el.dataset.g);
@@ -67,7 +74,13 @@ async function run(act, el) {
   if (act === "practice-type") return answerTyped(el.dataset.word);
   if (act === "play-all") return playAll();
   if (act === "play-line") return playIndex(Number(el.dataset.i));
-  if (act === "missed") { ui.index = Number(el.dataset.i); toast("再听这一句"); return playIndex(ui.index); }
+  if (act === "missed") return replaySlow(el);
+  if (act === "remove-word") {
+    removeWord(el.dataset.lang || state.activeLang, el.dataset.word);
+    toast(`已从生词本移除「${el.dataset.word}」`);
+    closeSheet();
+    return render();
+  }
   if (act === "loop") { ui.loop = !ui.loop; return render(); }
   if (act === "edit-toggle") { ui.editing = !ui.editing; return render(); }
   if (act === "merge") return mergeLine(Number(el.dataset.i));
@@ -147,6 +160,7 @@ export function onChange(el) {
     render();
     return;
   }
+  if (el.id === "player-progress") return seekTo(Number(el.value));
   if (el.dataset.act === "rate") { ui.rate = Number(el.value); setRate(ui.rate); return; }
   if (el.dataset.act === "cap") { ui.cap = el.value; render(); return; }
   if (el.dataset.act === "ui-lang") { state.settings.uiLang = el.value; save(); render(); return; }
@@ -203,7 +217,11 @@ function diaryNext(el) {
 
 function saveKnown(el) {
   const word = findWord(el.dataset.word);
-  addWord({ ...(word || {}), word: el.dataset.word, lang: el.dataset.lang || "ko", meaning: el.dataset.meaning || word?.zh, sourceLesson: "课文" });
+  const lang = el.dataset.lang || "ko";
+  addWord({ ...(word || {}), word: el.dataset.word, lang, meaning: el.dataset.meaning || word?.zh || word?.meaning, sourceLesson: "课文" });
+  el.dataset.act = "remove-word";
+  el.dataset.lang = lang;
+  el.textContent = "已收藏 · 移除";
   toast("已收入生词本");
 }
 
@@ -213,6 +231,31 @@ function missWord(el) {
   if (!prog.missed.includes(el.dataset.word)) prog.missed.push(el.dataset.word);
   saveKnown(el);
   save();
+  ui.notice = `「${el.dataset.word}」已放入生词本，今天会复习。`;
+  toast(ui.notice);
+  render();
+}
+
+function replaySlow(el) {
+  ui.index = Number(el.dataset.i);
+  ui.rate = 0.75;
+  ui.missedLine = ui.index;
+  const select = document.querySelector("#player select[data-act=rate]");
+  if (select) select.value = "0.75";
+  el.textContent = "慢速重播中";
+  const line = el.closest(".line");
+  if (line) {
+    line.classList.add("on");
+    let note = line.querySelector(".miss-note");
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "sub miss-note";
+      line.appendChild(note);
+    }
+    note.textContent = "正在 0.75× 慢速重播这一句";
+  }
+  toast("正在慢速重播这一句");
+  return playIndex(ui.index);
 }
 
 function findWord(text) {
@@ -239,14 +282,17 @@ function showDrill(el) {
 
 function finishDay(day) {
   const prog = diaryProgress(day);
-  const missing = [0, 1, 2, 3, 4].filter((step) => !(prog.steps || []).includes(step));
+  const done = new Set((prog.steps || []).map(Number));
+  const missing = [0, 1, 2, 3, 4].filter((step) => !done.has(step));
   if (missing.length) return toast("还有步骤没完成，这一天先不算结束。");
   markStep(prog.steps, 5);
   prog.completedAt = new Date().toISOString();
   for (const word of prog.missed || []) addWord({ word, lang: "ko", sourceLesson: `第 ${day} 天`, meaning: findWord(word)?.zh || "" });
   checkIn(`diary-${day}`);
   save();
-  toast(`第 ${day} 天完成`);
+  const dates = state.checkins.map((item) => item.date);
+  const today = dayKey();
+  toast(`第 ${day} 天完成。连续学习 ${streakFrom(dates, today)} 天，本周 ${weekCount(dates, today)}/7。`);
   location.hash = "#/diary";
 }
 
@@ -455,9 +501,20 @@ function loadPiece(id) {
   return { ...piece, lang: piece.lang || "en", lines: state.edits[id] || piece.lines || [] };
 }
 
+async function seekTo(percent) {
+  const piece = currentPiece();
+  if (!piece?.lines?.length) return;
+  const index = Math.max(0, Math.min(piece.lines.length - 1, Math.round((percent / 100) * (piece.lines.length - 1))));
+  const status = document.getElementById("player-status");
+  if (status) status.textContent = `跳到第 ${index + 1} 句`;
+  await playIndex(index);
+}
+
 async function playAll() {
   const piece = currentPiece();
   if (!piece) return;
+  const pauseBtn = document.querySelector("#player [data-act=pause]");
+  if (pauseBtn) pauseBtn.textContent = "暂停";
   highlight(0);
   const media = document.getElementById("media");
   if (media?.src) { media.playbackRate = ui.rate; media.preservesPitch = true; media.currentTime = 0; await media.play(); return; }
@@ -467,6 +524,8 @@ async function playAll() {
 async function playIndex(index) {
   const piece = currentPiece();
   if (!piece?.lines?.[index]) return;
+  const pauseBtn = document.querySelector("#player [data-act=pause]");
+  if (pauseBtn) pauseBtn.textContent = "暂停";
   ui.index = index;
   highlight(index);
   const line = piece.lines[index];
@@ -489,7 +548,16 @@ async function playIndex(index) {
 
 function highlight(index) {
   ui.index = index;
-  document.querySelectorAll(".line").forEach((line, lineIndex) => line.classList.toggle("on", lineIndex === index));
+  const lines = document.querySelectorAll(".line");
+  lines.forEach((line, lineIndex) => line.classList.toggle("on", lineIndex === index));
+  const bar = document.getElementById("player-progress");
+  if (bar && document.activeElement !== bar && lines.length) bar.value = String(Math.round(((index + 1) / lines.length) * 100));
+  const status = document.getElementById("player-status");
+  if (status && !playbackPaused()) {
+    status.textContent = ui.missedLine === index && Number(ui.rate) === 0.75
+      ? `正在 0.75× 慢速重播第 ${index + 1} 句`
+      : (lines.length ? `第 ${index + 1} / ${lines.length} 句` : "");
+  }
   const piece = currentPiece();
   if (piece && state.lessons[piece.id]) {
     state.lessons[piece.id].resume = index;

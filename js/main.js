@@ -5,7 +5,7 @@ import { openQuota, closeSheet } from "./sheets.js";
 import { save, state } from "./store.js";
 import { dayKey, esc } from "./util.js";
 import { render } from "./views.js";
-import { streakFrom } from "./progress.js";
+import { streakFrom, weekCount } from "./progress.js";
 
 const KO_ONLY = new Set(["hangul", "diary", "shop", "grammar", "owl", "cafe", "radio", "reading", "practice"]);
 const EN_ONLY = new Set(["library"]);
@@ -63,8 +63,8 @@ function paintChrome() {
   document.getElementById("nav").innerHTML = items.map(([id, icon, label]) => `<button type="button" data-go="#/${id}" class="${current === id || (id === "study" && current === "modules") ? "active" : ""}"><span class="ico">${icon}</span><span class="label">${label}</span></button>`).join("");
   document.querySelectorAll("[data-set-lang]").forEach((button) => button.classList.toggle("on", button.dataset.setLang === state.activeLang));
   const dates = state.checkins.map((item) => item.date);
-  const week = dayKey(new Date(Date.now() - 6 * 86400000));
-  document.getElementById("side-foot").innerHTML = `🔥 连续学习 ${streakFrom(dates, dayKey())} 天<br>本周完成 ${dates.filter((date) => date >= week).length} / 7 天<br><button type="button" class="ghost" data-go="#/me">⚙ AI 与语音设置</button>`;
+  const today = dayKey();
+  document.getElementById("side-foot").innerHTML = `🔥 连续学习 ${streakFrom(dates, today)} 天<br>本周完成 ${weekCount(dates, today)} / 7 天<br><button type="button" class="ghost" data-go="#/me">⚙ AI 与语音设置</button>`;
   document.getElementById("crumb").textContent = crumb(current);
 }
 

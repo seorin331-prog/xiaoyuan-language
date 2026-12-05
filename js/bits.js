@@ -26,12 +26,16 @@ export function bar(done, total) {
 }
 
 export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "" }) {
+  ui.piece = id || "";
   const cap = hideText ? "off" : ui.cap;
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
   return `<section class="player" id="player" data-piece="${esc(id)}" data-lang="${lang}">
-    <div class="bar">
+    <div class="bar player-controls">
       <button type="button" class="primary" data-act="play-all">播放</button>
+      <button type="button" class="secondary" data-act="pause">暂停</button>
       <button type="button" class="secondary" data-act="stop">停止</button>
+      <label class="player-progress">进度<input id="player-progress" type="range" min="0" max="100" value="0" aria-label="播放进度"></label>
+      <span id="player-status" class="sub"></span>
       <label>语速<select data-act="rate">${[0.75, 1, 1.25].map((rate) => `<option value="${rate}" ${Number(ui.rate) === rate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
       <label>字幕<select data-act="cap" ${hideText ? "disabled" : ""}>
         <option value="off" ${cap === "off" ? "selected" : ""}>关闭</option>
@@ -62,7 +66,7 @@ function lineHtml(piece, line, index, lang, manuals, cap) {
     ${cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
       <button type="button" data-act="play-line" data-i="${index}">这句</button>
-      <button type="button" data-act="missed" data-i="${index}">没听清</button>
+      <button type="button" data-act="missed" data-i="${index}">${ui.missedLine === index && ui.piece === piece ? "慢速重播中" : "没听清"}</button>
       ${cap === "off" ? "" : `<button type="button" data-act="explain" data-i="${index}">讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
     </div>
   </article>`;

@@ -1,9 +1,9 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { bar, page, playerHtml, sceneArt, steps } from "./bits.js";
 import { t } from "./i18n.js";
-import { dayDone, dayUnlocked, dueWords, lessonDone, masteredCount, recommendLesson, streakFrom } from "./progress.js";
+import { dayDone, dayUnlocked, dueWords, lessonDone, masteredCount, recommendLesson, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { state } from "./store.js";
+import { hasWord, state } from "./store.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
 import { dayKey, esc, highlightStory } from "./util.js";
 import { VOICES } from "./voices.js";
@@ -61,8 +61,8 @@ function home() {
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
   const englishDone = catalog.lessons.filter((item) => lessonDone(state.lessons[item.id])).length;
   const dates = new Set(state.checkins.map((item) => item.date));
-  const weekStart = weekKeys()[0];
-  const weekDone = [...dates].filter((date) => date >= weekStart).length;
+  const pulse = studyPulse();
+  const weekDone = pulse.week;
   const preview = words().slice(0, 5);
   const href = ko ? `#/diary/${dayNo}/0` : `#/listen/${lesson.id}/0`;
   const action = ko ? "从地图开始今天 →" : "开始今天的听力 →";
@@ -71,15 +71,20 @@ function home() {
     <p class="sub">${ko ? "跟着小源在澄桥生活 90 天，每天学会一句能用的话。" : "从你感兴趣的内容出发，听懂一句，再把它练会。"}</p>
     ${ko ? `<div class="section-head"><h3>学习地图</h3><span class="pill">点一天就开始 · ${doneDays}/7</span></div>${mapCells()}` : ""}
     <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary" href="${href}">${action}</a></div><div class="hero-art">${ko ? "📓" : "🎧"}</div></section>
-    <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/7 天已完成` : `${englishDone}/7 段已完成`}</span></div>
-    <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡</small><b>${streakFrom([...dates], dayKey())} 天</b></div></div></div>
-    ${ko ? "" : `<div class="section-head"><h3>精选 7 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="grid two"><a class="card lesson-card" href="${href}"><span class="lesson-art">🎧</span><span><span class="lesson-meta">${esc(lesson.cefr)} · ${esc(lesson.theme)} · 约 ${lesson.minutes} 分钟</span><h4>${esc(lesson.title)}</h4><p>预习 → 盲听 → 精听 → 跟读</p></span></a><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div></div>`}
+    <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/7 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
+    <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
+    ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="cards">${catalog.lessons.map((item) => `<a class="card lesson-card" href="#/listen/${item.id}/0"><span class="lesson-art">🎧</span><span><span class="lesson-meta">${esc(item.cefr)} · ${esc(item.theme)} · 约 ${item.minutes} 分钟</span><h4>${esc(item.title)}</h4><p>预习 → 盲听 → 精听 → 跟读</p></span></a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
     <div class="section-head"><h3>我的生词本</h3><button type="button" class="ghost" data-go="#/vocab">查看全部 →</button></div>
     <div class="card">${preview.length ? preview.map((word) => `<button type="button" class="pill" data-act="word" data-word="${esc(word.word)}" data-lang="${lang()}">${esc(word.word)} · ${esc(word.meaning || "")}</button>`).join("　") : `<div class="empty">听力里点一个词，就能加入这里。</div>`}</div>`;
 }
 
+function studyPulse() {
+  const dates = state.checkins.map((item) => item.date);
+  const today = dayKey();
+  return { streak: streakFrom(dates, today), week: weekCount(dates, today) };
+}
+
 function koreanToday() {
-  if (!state.hangul.passed) return { title: "先通过 40 音拼写", copy: "21 个元音、19 个辅音和收音。拼写小测通过后，日记第一天才打开。", href: "#/hangul", action: "去学 40 音" };
   const day = nextOpenDay();
   const item = catalog.diary[day - 1];
   return { title: `第 ${day} 天 · ${item.title}`, copy: item.scene, href: `#/diary/${day}/0`, action: dayDone(state, day) ? "再看一遍" : "开始今天的六步" };
@@ -117,7 +122,7 @@ function storyPage() {
 function hangul() {
   const tab = ui.hangulTab;
   const passed = state.hangul.passed;
-  return page("한국어", "40音", `<p>21 个元音、19 个辅音，加上收音的七个代表音。通过拼写小测才打开第 1 天。</p><p class="pill">${passed ? `已通过 · 最好成绩 ${Math.round(state.hangul.best * 100)}%` : "还没通过"}</p>
+  return page("한국어", "40音", `<p>21 个元音、19 个辅音，加上收音的七个代表音。拼写小测用来熟悉这些字母。日记第 1 天可以从首页地图直接开始，不必先通过小测。</p><p class="pill">${passed ? `已通过 · 最好成绩 ${Math.round(state.hangul.best * 100)}%` : "还没通过 · 不影响开始第 1 天"}</p>
     <div class="tabs">${[["read", "认读"], ["write", "书写笔顺"], ["blend", "拼读"], ["listen", "听辨"]].map(([id, label]) => `<button type="button" class="${tab === id ? "primary" : "secondary"}" data-act="hangul-tab" data-tab="${id}">${label}</button>`).join("")}</div>
     ${tab === "read" ? gridLetters("read") : ""}
     ${tab === "write" ? gridLetters("write") : ""}
@@ -135,7 +140,7 @@ function gridLetters(mode) {
 function quizHtml() {
   if (ui.quiz.done) {
     const ok = ui.quiz.rate >= catalog.passRate;
-    return `<p>${ok ? "通过了。日记第 1 天已经打开。" : "还差一点。再听一轮字母，然后重测。"} 这次 ${ui.quiz.correct} / ${catalog.spellingQuiz.length}。</p>${ok ? `<a class="primary" href="#/diary/1/0">进入第 1 天</a>` : `<button type="button" data-act="quiz-reset">再测一次</button>`}`;
+    return `<p>${ok ? "小测通过了。日记第 1 天本来就可以从首页地图开始。" : "还差一点。再听一轮字母，然后重测。"} 这次 ${ui.quiz.correct} / ${catalog.spellingQuiz.length}。</p>${ok ? `<a class="primary" href="#/diary/1/0">进入第 1 天</a>` : `<button type="button" data-act="quiz-reset">再测一次</button>`}`;
   }
   const question = catalog.spellingQuiz[ui.quiz.i];
   return `<p>第 ${ui.quiz.i + 1} / ${catalog.spellingQuiz.length} 题</p><p>${esc(question.prompt)}</p><button type="button" class="secondary" data-act="say" data-text="${esc(question.say)}" data-lang="ko">听这个音</button><div class="choices">${question.choices.map((choice) => `<button type="button" data-act="quiz" data-choice="${esc(choice)}">${esc(choice)}</button>`).join("")}</div>`;
@@ -146,10 +151,9 @@ function diary(dayRaw, stepRaw) {
   const dayNo = Number(dayRaw);
   const title = catalog.dayTitles[dayNo];
   if (!title) return page("日记", "没有这一天", `<a href="#/diary">回地图</a>`);
-  if (dayNo > 7) return page(`第 ${dayNo} 天`, title, `<p class="pill">第一版先锁着</p><p>这一天还在 90 天的地图上，课文会以后再写。现在先把前 7 天走完。</p><a href="#/diary">回地图</a>`);
+  if (dayNo > 7) return page(`第 ${dayNo} 天`, title, `<p class="pill">以后陆续开放</p><p>第 8–90 天还在地图上，课文会在后面的版本陆续写完。这一版先把前 7 天走完。</p><a href="#/diary">回地图</a>`);
   if (!dayUnlocked(state, dayNo)) {
-    const reason = state.hangul.passed ? "先完成前一天的六步。" : "先通过 40 音拼写小测。";
-    return page(`第 ${dayNo} 天`, title, `<p>${reason}</p><a class="primary" href="${state.hangul.passed ? `#/diary/${dayNo - 1}/0` : "#/hangul"}">${state.hangul.passed ? "回到上一天" : "去 40 音"}</a>`);
+    return page(`第 ${dayNo} 天`, title, `<p>完成第 ${dayNo - 1} 天的六步后，这一天才可以开始。40 音小测不是进入第 1 天的门槛。</p><a class="primary" href="#/diary/${dayNo - 1}/0">回到第 ${dayNo - 1} 天</a>`);
   }
   const day = catalog.diary[dayNo - 1];
   const step = Math.max(0, Math.min(5, Number(stepRaw || 0)));
@@ -163,7 +167,9 @@ function diaryStep(day, step, prog) {
   if (step === 1) {
     const index = Math.max(0, Math.min(ui.vocabIndex, day.words.length - 1));
     const word = day.words[index];
-    return `<p class="sub">逐张学习今天的重点词。点卡片翻看词义，也可以左右用按钮切换。</p><div class="vocab-swipe" data-vocab-swipe><div class="vocab-swipe-top"><span class="pill">今日韩语词汇</span><span>${index + 1} / ${day.words.length}</span></div><article class="vocab-study-card" data-act="flip-vocab"><div class="vocab-card-front ${ui.flipped ? "hidden" : ""}"><small>轻触翻看词义</small><b>${esc(word.word)}</b><span>${esc(word.rom)}</span><small>${esc(word.pos)}</small></div><div class="vocab-card-back ${ui.flipped ? "" : "hidden"}"><b>${esc(word.word)}</b><p>${esc(word.zh)}</p><small>${esc(word.example)} · ${esc(word.exampleZh)}</small></div></article><div class="vocab-swipe-controls"><button type="button" class="secondary" data-act="vocab-move" data-dir="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button type="button" class="secondary" data-act="say" data-text="${esc(word.word)}" data-lang="ko">🔊 发音</button><button type="button" class="primary" data-act="save-known" data-word="${esc(word.word)}" data-day="${day.day}">＋ 加入生词本</button><button type="button" class="secondary" data-act="miss-word" data-word="${esc(word.word)}" data-day="${day.day}">还不熟</button><button type="button" class="primary" data-act="vocab-move" data-dir="1" ${index === day.words.length - 1 ? "disabled" : ""}>下一个 →</button></div></div><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="1">这一步完成</button>`;
+    const saved = hasWord("ko", word.word);
+    const marked = (prog.missed || []).includes(word.word);
+    return `<p class="sub">逐张学习今天的重点词。点卡片翻看词义，也可以左右用按钮切换。</p>${ui.notice ? `<p class="pill" id="vocab-status">${esc(ui.notice)}</p>` : ""}<div class="vocab-swipe" data-vocab-swipe><div class="vocab-swipe-top"><span class="pill">今日韩语词汇</span><span>${index + 1} / ${day.words.length}</span></div><article class="vocab-study-card" data-act="flip-vocab"><div class="vocab-card-front ${ui.flipped ? "hidden" : ""}"><small>轻触翻看词义</small><b>${esc(word.word)}</b><span>${esc(word.rom)}</span><small>${esc(word.pos)}</small></div><div class="vocab-card-back ${ui.flipped ? "" : "hidden"}"><b>${esc(word.word)}</b><p>${esc(word.zh)}</p><small>${esc(word.example)} · ${esc(word.exampleZh)}</small></div></article><div class="vocab-swipe-controls"><button type="button" class="secondary" data-act="vocab-move" data-dir="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button type="button" class="secondary" data-act="say" data-text="${esc(word.word)}" data-lang="ko">🔊 发音</button><button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="ko" data-day="${day.day}">${saved ? "已收藏 · 移除" : "＋ 加入生词本"}</button><button type="button" class="secondary" data-act="miss-word" data-word="${esc(word.word)}" data-day="${day.day}" ${marked ? "disabled" : ""}>${marked ? "已标记复习" : "还不熟"}</button><button type="button" class="primary" data-act="vocab-move" data-dir="1" ${index === day.words.length - 1 ? "disabled" : ""}>下一个 →</button></div></div><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="1">这一步完成</button>`;
   }
   if (step === 2) return `${prog.revealed ? "" : `<p>先不看字，把对话听完。</p>`}${playerHtml({ id: `day-${day.day}`, lines: day.lines, lang: "ko", hideText: !prog.revealed })}${prog.revealed ? "" : `<button type="button" class="secondary" data-act="reveal-diary" data-day="${day.day}">盲听完成，打开文稿</button>`}<div class="bar"><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="2">这一步完成</button></div>`;
   if (step === 3) return day.grammar.map((item) => grammarCard(item, day.day)).join("") + `<button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="3">这一步完成</button>`;
@@ -182,14 +188,18 @@ function mapCells() {
     const open = day <= 7 && dayUnlocked(state, day);
     const done = dayDone(state, day);
     const current = open && !done && day === nextOpenDay();
-    if (!open) return `<article class="day locked"><b>第 ${day} 天</b><span>${esc(title)}</span><small>${day > 7 ? "未开放" : "未解锁"}</small></article>`;
+    if (!open) {
+      const note = day > 7 ? "第 8–90 天以后陆续开放，这一版先学完前 7 天" : `完成第 ${day - 1} 天后可以开始`;
+      return `<article class="day locked"><b>第 ${day} 天</b><span>${esc(title)}</span><small>${note}</small></article>`;
+    }
     return `<a class="day ${done ? "done" : ""} ${current ? "current" : ""}" href="#/diary/${day}/0"><b>第 ${day} 天</b><span>${esc(title)}</span><small>${done ? "六步完成" : `${(state.diaryDays[day]?.steps || []).length}/6`}</small></a>`;
   }).join("");
   return `<div class="days">${cells}</div>`;
 }
 
 function diaryMap() {
-  return page("90 天里的前 7 天", "小源的韩语日记", `<p>小源要在澄桥住 90 天。这一版把第 1 天到第 7 天走通，后面的日子先留在地图上。</p>${mapCells()}`);
+  const pulse = studyPulse();
+  return page("90 天里的前 7 天", "小源的韩语日记", `<p>小源要在澄桥住 90 天。第 1–7 天按顺序打开，第 8–90 天以后陆续开放。</p>${pulseHtml(pulse)}${mapCells()}`);
 }
 
 function vocab() {
@@ -215,17 +225,24 @@ function meaningChoices(word) {
   return [word.meaning, pool[0] || "另一个意思", pool[1] || "先跳过"].slice(0, 3);
 }
 
+function packCard(pack) {
+  if (pack.day && !dayUnlocked(state, pack.day)) {
+    return `<article class="card locked-teaser"><h2>${esc(pack.title)}</h2><p class="pill">完成第 ${pack.day - 1} 天后开放</p><p>这一包有 ${pack.words.length} 个词。先学完上一天，再看释义和例句。</p></article>`;
+  }
+  return `<article class="card"><h2>${esc(pack.title)}</h2>${pack.words.map((word) => `<p><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="ko" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}">${esc(word.word)}</button> ${esc(word.zh)} <button type="button" data-act="${hasWord("ko", word.word) ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="ko">${hasWord("ko", word.word) ? "已收藏 · 移除" : "收入"}</button></p>`).join("")}</article>`;
+}
+
 function shop() {
-  return page("韩语", "词汇商店", `<div class="cards">${catalog.packs.map((pack) => `<article class="card"><h2>${esc(pack.title)}</h2>${pack.words.map((word) => `<p><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="ko" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}">${esc(word.word)}</button> ${esc(word.zh)} <button type="button" data-act="save-known" data-word="${esc(word.word)}">收入</button></p>`).join("")}</article>`).join("")}</div>`);
+  return page("韩语", "词汇商店", `<p>还没学到的日子只显示词包名称。完整词表要等那一天解锁。</p><div class="cards">${catalog.packs.map(packCard).join("")}</div>`);
 }
 
 function grammar() {
-  return page("韩语", "语法库", catalog.grammar.map((item) => grammarCard(item, item.day)).join(""));
+  return page("韩语", "语法库", `<p>还没学到的日子只显示语法名称，例句先不打开。</p>${catalog.grammar.map((item) => item.day && !dayUnlocked(state, item.day) ? `<article class="card locked-teaser"><span class="pill">第 ${item.day} 天</span><h2>${esc(item.title)}</h2><p>完成第 ${item.day - 1} 天后才能看这一天的句型和例句。</p></article>` : grammarCard(item, item.day)).join("")}`);
 }
 
 function owl(query) {
   const text = query.get("text") || "";
-  return page("韩语", "猫头鹰解词屋", `<p>同一句话，对店员、朋友和长辈不会一样。先看本地判断，再请 AI 改写。失败时会直接写出原因。</p><textarea id="owl-text" rows="4">${esc(text)}</textarea><div class="bar"><button type="button" class="primary" data-act="owl">拆开这句</button></div><div class="pills">${catalog.diary.flatMap((day) => day.lines.slice(0, 1).map((line) => `<button type="button" data-act="owl-fill" data-text="${esc(line.text)}">${esc(day.title)}</button>`)).join("")}</div><div id="owl-out"></div>`);
+  return page("韩语", "猫头鹰解词屋", `<p>同一句话，对店员、朋友和长辈不会一样。先看本地判断，再请 AI 改写。失败时会直接写出原因。</p><textarea id="owl-text" rows="4">${esc(text)}</textarea><div class="bar"><button type="button" class="primary" data-act="owl">拆开这句</button></div><div class="pills">${catalog.diary.filter((day) => dayUnlocked(state, day.day)).flatMap((day) => day.lines.slice(0, 1).map((line) => `<button type="button" data-act="owl-fill" data-text="${esc(line.text)}">${esc(day.title)}</button>`)).join("")}</div><div id="owl-out"></div>`);
 }
 
 function cafe(id) {
@@ -302,7 +319,7 @@ function locationStep() {
 
 function listenStep(piece, step, lines, hide, prog) {
   const langName = piece.lang === "ko" ? "ko" : "en";
-  if (step === 0) return `<div class="cards">${(piece.words || []).map((word) => `<article class="card"><b>${esc(word.word)}</b><p>${esc(word.zh || word.meaning || "")}</p><button type="button" data-act="save-known" data-word="${esc(word.word)}" data-lang="${langName}">不熟，先收下</button></article>`).join("") || "<p>这段先听句子。</p>"}</div><a class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="0" href="#/listen/${piece.id}/1">预习完成</a>`;
+  if (step === 0) return `<div class="cards">${(piece.words || []).map((word) => { const saved = hasWord(langName, word.word); return `<article class="card"><b>${esc(word.word)}</b><p>${esc(word.zh || word.meaning || "")}</p><button type="button" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="${langName}">${saved ? "已收藏 · 移除" : "不熟，先收下"}</button></article>`; }).join("") || "<p>这段先听句子。</p>"}</div><a class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="0" href="#/listen/${piece.id}/1">预习完成</a>`;
   if (step === 1) return `${playerHtml({ id: piece.id, lines, lang: langName, hideText: true, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind })}<button type="button" data-act="replay" data-id="${esc(piece.id)}">再听一次</button>${gistHtml(piece)}<button type="button" class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="1">这一步完成</button>`;
   if (step === 2) return `${playerHtml({ id: piece.id, lines, lang: langName, manuals: piece.manuals || [], hideText: hide, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind })}<button type="button" class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="2">逐句听完了</button>`;
   const key = (piece.keyLines || [0]).map((index) => lines[index]).filter(Boolean);
@@ -347,7 +364,7 @@ function passive() {
 
 function me() {
   const voices = VOICES;
-  return page("账号", state.user.nickname || "我的", `<label>怎么称呼你<input id="nick" value="${esc(state.user.nickname)}"></label><button type="button" data-act="save-nick">保存本地账号</button>
+  return page("账号", state.user.nickname || "我的", `${pulseHtml(studyPulse())}<label>怎么称呼你<input id="nick" value="${esc(state.user.nickname)}"></label><button type="button" data-act="save-nick">保存本地账号</button>
     <h2>登录方式</h2><div class="cards">${Object.entries(state.user.providers).map(([name, item]) => `<article class="card"><b>${esc(name)}</b><p>${item.status === "not_connected" ? "尚未连接。不会跳去外部授权，学习进度保存在这台设备。" : esc(item.status)}</p><button type="button" data-act="provider" data-name="${esc(name)}">查看</button></article>`).join("")}</div>
     <h2>设备</h2>${state.devices.map((device) => `<article class="card"><b>${esc(device.name)}</b><small>${device.primary ? "主设备" : "其他设备"} · ${device.id === state.user.currentDeviceId ? "当前" : ""}</small><div class="bar">${device.primary ? "" : `<button type="button" data-act="primary" data-id="${esc(device.id)}">设为主设备</button>`}${device.id === state.user.currentDeviceId ? "" : `<button type="button" data-act="remove-device" data-id="${esc(device.id)}">移除</button>`}</div></article>`).join("")}
     <h2>语言</h2><label>界面<select data-act="ui-lang"><option value="zh" ${state.settings.uiLang === "zh" ? "selected" : ""}>中文</option><option value="en" ${state.settings.uiLang === "en" ? "selected" : ""}>English</option><option value="ko" ${state.settings.uiLang === "ko" ? "selected" : ""}>한국어</option></select></label><p class="muted">母语讲解目前是中文。学习语言只有英语和韩语。</p>
@@ -355,11 +372,15 @@ function me() {
     <h2>进度</h2><div class="bar"><button type="button" data-act="export-progress">导出进度</button><label class="secondary">导入进度<input id="progress-file" type="file" accept="application/json"></label></div><p class="muted">云端的 Apple、Google、微信和手机号还没有连接。导出的文件可以在另一台设备导入。</p>`);
 }
 
+function pulseHtml(pulse) {
+  return `<div class="stats grid" id="study-pulse"><div class="stat"><div class="stat-icon">🔥</div><div><small>连续学习</small><b id="streak-count">${pulse.streak} 天</b></div></div><div class="stat"><div class="stat-icon">📅</div><div><small>本周完成</small><b id="week-count">${pulse.week}/7</b></div></div></div>`;
+}
+
 function stats() {
   const dates = state.checkins.map((item) => item.date);
   const blind = state.stats.blindTotal ? Math.round((state.stats.blindCorrect / state.stats.blindTotal) * 100) : 0;
   const shadow = state.stats.shadowN ? Math.round(state.stats.shadowSum / state.stats.shadowN) : 0;
-  return page("进度", "这一阵的学习", `<div class="stats"><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div><div><small>熏听分钟</small><b>${Math.round(state.stats.passiveMs / 60000)}</b></div><div><small>连续打卡</small><b>${streakFrom(dates, dayKey())}</b></div><div><small>掌握的词</small><b>${masteredCount(words())}</b></div><div><small>跟读均分</small><b>${shadow}</b></div><div><small>盲听听懂</small><b>${blind}%</b></div><div><small>生词再用</small><b>${state.stats.vocabReuse}</b></div></div>`);
+  return page("进度", "这一阵的学习", `${pulseHtml(studyPulse())}<div class="stats"><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div><div><small>熏听分钟</small><b>${Math.round(state.stats.passiveMs / 60000)}</b></div><div><small>连续打卡</small><b>${streakFrom(dates, dayKey())}</b></div><div><small>本周完成</small><b>${weekCount(dates, dayKey())}/7</b></div><div><small>掌握的词</small><b>${masteredCount(words())}</b></div><div><small>跟读均分</small><b>${shadow}</b></div><div><small>盲听听懂</small><b>${blind}%</b></div><div><small>生词再用</small><b>${state.stats.vocabReuse}</b></div></div>`);
 }
 
 function source(id) {
