@@ -299,3 +299,46 @@ body {
   .import-face, .import-face .xiaoyuan { width: 72px; }
   .grid-3 { grid-template-columns: 1fr; }
 }
+
+/* ---- 2026-12-06: cute pass for 6 spotted UI spots + wordbooks ----
+   Only these spots are restyled; page layouts are untouched. */
+/* 1. Shadowing fallback box: rounded card, soft textarea, pill button. */
+.shadow-fallback { background: #fffdf8; border: 2px dashed #F6C9D4; border-radius: 20px; padding: 14px; margin: 10px 0; display: grid; gap: 10px; }
+.shadow-fallback .warn { margin: 0; }
+#shadow-fallback { width: 100%; min-height: 84px; border: 2px solid #F6C9D4; border-radius: 16px; background: #FDEEF2; padding: 12px 14px; line-height: 1.7; resize: vertical; box-sizing: border-box; }
+#shadow-fallback:focus { outline: none; border-color: #F9A8B8; box-shadow: 0 0 0 3px #f9a8b833; }
+.shadow-fallback .primary { justify-self: start; }
+.shadow-tip { display: inline-block; background: #E7F6EE; border-radius: 999px; padding: 8px 14px; }
+/* 2. 资料页 link: bare underlined text -> pill chip. */
+.chip-link { display: inline-flex; align-items: center; gap: 6px; background: #FDE8EE; color: #3D5A48; border: 2px dashed #F9A8B8; border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 14px #3d5a4814; transition: transform .18s ease; }
+.chip-link:hover { transform: translateY(-1px) scale(1.03); }
+/* 3. Vocab book top bar: matching rounded pill controls in one tidy row. */
+.vocab-bar { gap: 10px; }
+.vocab-bar .pill-input { flex: 1 1 200px; min-width: 160px; border: 2px solid #F6C9D4; border-radius: 999px; background: #fffdf8; padding: 10px 16px; }
+.vocab-bar .pill-input:focus { outline: none; border-color: #F9A8B8; box-shadow: 0 0 0 3px #f9a8b833; }
+.vocab-bar .secondary { border-radius: 999px; white-space: nowrap; }
+/* 4. Import file pickers: cute pill labels instead of native buttons. */
+.file-pill { display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #FDE8EE, #FFF6E3); border: 2px dashed #F9A8B8; color: #3D5A48; border-radius: 999px; padding: 10px 18px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 14px #3d5a4814; transition: transform .18s ease; }
+.file-pill:hover { transform: translateY(-1px) scale(1.03); }
+.file-pill input { display: none; }
+.file-name { display: block; font-size: 11px; color: #858b83; margin: 6px 0 0; }
+/* 5. Custom-content grid: breathing room + rounded inputs/select. */
+.import-card input, .import-card select, .import-card textarea { border: 1px solid #f3e6c8; border-radius: 16px; background: #fffdf8; padding: 10px 12px; }
+.import-card select { cursor: pointer; }
+.grid-3 { gap: 12px; }
+.grid-3 .field-label { margin: 0 0 2px; }
+.grid-3 .field-label input, .grid-3 .field-label select { margin-top: 8px; }
+/* 6. Hero CTA ("从地图开始今天 →"): softer gradient, dashed border, boat sticker. */
+.hero-cta { background: linear-gradient(135deg, #B7E3C6 0%, #FDE8EE 100%); border: 2px dashed #F9A8B8; padding: 13px 22px; font-size: 13px; }
+.hero-cta::before { content: "⛵ "; }
+.hero-cta:hover { transform: translateY(-2px) scale(1.04); }
+/* Wordbook cards. */
+.wordbook-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wordbook-card .word { font-size: 16px; padding: 0; }
+.wordbook-card small { color: #6d7b72; line-height: 1.6; }
+.wordbook-card p { margin: 2px 0; }
+.wordbook-card > button:last-child { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .chip-link, .file-pill, .hero-cta { transition: none; }
+  .chip-link:hover, .file-pill:hover, .hero-cta:hover { transform: none; }
+}
