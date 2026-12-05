@@ -314,7 +314,8 @@ body {
 .chip-link:hover { transform: translateY(-1px) scale(1.03); }
 /* 3. Vocab book top bar: matching rounded pill controls in one tidy row. */
 .vocab-bar { gap: 10px; }
-.vocab-bar .pill-input { flex: 1 1 200px; min-width: 160px; border: 2px solid #F6C9D4; border-radius: 999px; background: #fffdf8; padding: 10px 16px; }
+.pill-input, .vocab-bar .pill-input { flex: 1 1 200px; min-width: 160px; border: 2px solid #F6C9D4; border-radius: 999px; background: #fffdf8; padding: 10px 16px; }
+.pill-input:focus { outline: none; border-color: #F9A8B8; box-shadow: 0 0 0 3px #f9a8b833; }
 .vocab-bar .pill-input:focus { outline: none; border-color: #F9A8B8; box-shadow: 0 0 0 3px #f9a8b833; }
 .vocab-bar .secondary { border-radius: 999px; white-space: nowrap; }
 /* 4. Import file pickers: cute pill labels instead of native buttons. */
