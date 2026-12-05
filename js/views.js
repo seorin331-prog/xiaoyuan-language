@@ -380,7 +380,7 @@ function gistHtml(piece) {
 
 function importer() {
   const ko = lang() === "ko";
-  const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>尚未连接</em></span>`).join("");
+  const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>${name === "YouTube" ? "有字幕可转写" : "尚未连接"}</em></span>`).join("");
   return page(ko ? "韩语转写" : "英语转写", "导入", `<div class="import-hero"><span class="import-face">${xiaoyuan("happy")}</span><div><p class="import-tagline">把你喜欢的内容拿来学，听起来才不累 ⛵</p><p class="sub">听点点最重要的不是替你挑教材，而是让你把本来就关心的内容拿来学。内容有吸引力，才更容易反复听、反复练。</p><p class="import-flow"><span>导入之后</span><b>转录完成</b><i>→</i><b>看字幕和翻译</b><i>→</i><b>按句重听</b><i>→</i><b>拆成小段练习</b></p></div></div>
     <form id="import-form">
       <div class="import-grid">
@@ -388,11 +388,11 @@ function importer() {
           <h3>🔗 链接导入</h3>
           <p class="sub">单条内容可以直接学；频道、播客和播放列表可以长期订阅。</p>
           <div class="platform-chips">${chips}</div>
-          <p class="sub">这些平台还没有单独的数据接口，现在还抓不到内容。先把链接存为订阅，等连上再学；想马上学，就用右边的本地文件或下面的自己定制。</p>
+          <p class="sub">YouTube 有字幕的视频可以直接抓字幕转写；其他平台还没有单独的数据接口，现在还抓不到内容。先把链接存为订阅，等连上再学；想马上学，就用右边的本地文件或下面的自己定制。</p>
           <label class="field-label" for="import-url">粘贴链接</label>
           <input id="import-url" placeholder="YouTube / Apple Podcasts / RSS / Bilibili / 抖音 / 小红书">
-          <small class="field-hint">粘贴链接只会存为订阅，不会自动识别、转写内容。想转写，请上传音频（MP3 / WAV / AAC / M4A，2.5 MB 以内）再点“转写”。</small>
-          <h4>订阅</h4>${state.subscriptions.map((item) => `<article class="import-sub"><b>${esc(item.title)}</b><p>${item.provider ? esc(item.provider) + " · " : ""}${item.status === "not_connected" ? "尚未连接" : item.status === "ready" ? "可直接学习" : esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
+          <small class="field-hint">粘贴 YouTube 链接，保存时会试着抓它的英语或韩语字幕来转写；没有字幕的视频抓不到。其他平台的链接只会存为订阅。想转写自己的音频，请上传音频（MP3 / WAV / AAC / M4A，2.5 MB 以内）再点“转写”。</small>
+          <h4>订阅</h4>${state.subscriptions.map((item) => `<article class="import-sub"><b>${esc(item.title)}</b><p>${item.provider ? esc(item.provider) + " · " : ""}${item.status === "not_connected" ? "尚未连接" : item.status === "ready" ? "可直接学习" : item.status === "captions" ? "可试抓字幕" : esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
         </section>
         <section class="card import-card">
           <h3>📂 上传自己的素材</h3>
