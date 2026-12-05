@@ -83,7 +83,7 @@ function home() {
     ${ko ? mapCells() : ""}
     <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary hero-cta" href="${href}">${action}</a></div><div class="hero-art">${scene(ko ? "diary" : "cup", dayNo)}</div></section>
     ${todayTaskCard()}
-    <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/7 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
+    <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/90 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
     ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="modules">${catalog.lessons.map((item, index) => `<a class="card module" href="#/listen/${item.id}/0">${artCopy("cup", index, item.title, `${item.cefr} · ${item.theme} · 约 ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
     <div class="section-head"><h3>我的生词本</h3><button type="button" class="ghost" data-go="#/vocab">查看全部 →</button></div>
@@ -148,7 +148,7 @@ function study() {
   const ko = lang() === "ko";
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
   const items = ko
-    ? [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "前 7 天六步，后面先锁着", `${doneDays}/7 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
+    ? [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
     : [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "预习、盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
 }
@@ -274,7 +274,6 @@ function diary(dayRaw, stepRaw) {
   const dayNo = Number(dayRaw);
   const title = catalog.dayTitles[dayNo];
   if (!title) return page("日记", "没有这一天", `<a href="#/diary">回地图</a>`);
-  if (dayNo > 7) return page(`第 ${dayNo} 天`, title, `<p class="pill">以后陆续开放</p><p>第 8–90 天还在地图上，课文会在后面的版本陆续写完。这一版先把前 7 天走完。</p><a href="#/diary">回地图</a>`);
   if (!dayUnlocked(state, dayNo)) {
     return page(`第 ${dayNo} 天`, title, `<p>完成第 ${dayNo - 1} 天的六步后，这一天才可以开始。40 音小测不是进入第 1 天的门槛。</p><a class="primary" href="#/diary/${dayNo - 1}/0">回到第 ${dayNo - 1} 天</a>`);
   }
@@ -314,14 +313,14 @@ function mapRange(index, total) {
 }
 
 function dayCard(day, title) {
-  const open = day <= 7 && dayUnlocked(state, day);
+  const open = dayUnlocked(state, day);
   const done = dayDone(state, day);
   const current = open && !done && day === nextOpenDay();
   const number = `<b class="day-no"><span class="day-affix">第</span><span class="day-num">${day}</span><span class="day-affix">天</span></b>`;
   const name = `<span class="day-title">${esc(title || "")}</span>`;
   if (!open) {
-    const note = day > 7 ? "先学完前 7 天" : `完成第 ${day - 1} 天`;
-    const hint = day > 7 ? "第 8–90 天以后陆续开放，这一版先学完前 7 天" : `完成第 ${day - 1} 天后可以开始`;
+    const note = `完成第 ${day - 1} 天`;
+    const hint = `完成第 ${day - 1} 天后可以开始`;
     return `<article class="day locked" title="${esc(hint)}">${number}${name}<small>${note}</small></article>`;
   }
   const progress = `${(state.diaryDays[day]?.steps || []).length}/6`;
@@ -349,7 +348,7 @@ function diaryMap() {
   const earned = catalog.diary.some((item) => dayDone(state, item.day));
   const face = ui.cheer?.mood || (earned ? "celebrate" : "happy");
   const feedback = takeCheer();
-  return `<div class="diary-title">${xiaoyuan(face)}<div><div class="eyebrow">90 天里的前 7 天</div><h1 class="page-title">小源的韩语日记</h1><p>第 1–7 天按顺序打开，第 8–90 天以后陆续开放。</p></div></div>${feedback}${pulseHtml(pulse)}${mapCells()}`;
+  return `<div class="diary-title">${xiaoyuan(face)}<div><div class="eyebrow">90 天 · 每天一句能用的话</div><h1 class="page-title">小源的韩语日记</h1><p>按顺序打开，学完一天才能进下一天。</p></div></div>${feedback}${pulseHtml(pulse)}${mapCells()}`;
 }
 
 function vocab() {
@@ -498,7 +497,7 @@ function owl(query) {
 }
 
 function cafe(id) {
-  if (!id) return page("韩语", "咖啡馆", `<div class="page-hero">${scene("cafe")}<p>前 7 天各有一个对应场景，另外还有一批能直接开口的日常情景。AI 扮演对方，结束时给纠正、更自然的说法，并可以收词。</p></div><div class="modules">${catalog.scenes.map((item, index) => `<a class="card module" href="#/cafe/${item.id}">${artCopy("cafe", index, item.title, `${item.role} · ${item.level}${item.day ? ` · 第 ${item.day} 天` : ""}`, item.goal)}</a>`).join("")}</div>`);
+  if (!id) return page("韩语", "咖啡馆", `<div class="page-hero">${scene("cafe")}<p>90 天每天都有一个对应场景，另外还有一批能直接开口的日常情景。AI 扮演对方，结束时给纠正、更自然的说法，并可以收词。</p></div><div class="modules">${catalog.scenes.map((item, index) => `<a class="card module" href="#/cafe/${item.id}">${artCopy("cafe", index, item.title, `${item.role} · ${item.level}${item.day ? ` · 第 ${item.day} 天` : ""}`, item.goal)}</a>`).join("")}</div>`);
   const item = sceneById(id);
   if (!item) return page("咖啡馆", "没有这个场景", `<a href="#/cafe">返回</a>`);
   if (ui.chatScene !== id) {
