@@ -13,4 +13,6 @@ export const ui = {
   practice: { mode: "listen", index: 0, picked: "" },
   shadow: { html: "", attempts: 0, hard: [], text: "" },
   hangulTab: "read",
+  vocabIndex: 0,
+  story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "" },
 };

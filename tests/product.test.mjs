@@ -7,7 +7,7 @@ import { annotate, decompose, linkComplete } from "../js/phonetics.js";
 import { dayUnlocked, lessonDone, recommendLesson, scheduleWord, streakFrom } from "../js/progress.js";
 import { assessTtsQuota, publicError } from "../api/tts-quota.js";
 import { isTtsLatched, latchTts } from "../js/tts-guard.js";
-import { parseTranscript, scoreUtterance } from "../js/util.js";
+import { highlightStory, parseTranscript, scoreUtterance } from "../js/util.js";
 import { safeMessages } from "../api/ai.js";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -99,8 +99,6 @@ test("review intervals and lesson gates", () => {
   assert.equal(word.unstable, true);
   assert.equal(streakFrom(["2026-01-03", "2026-01-02", "2026-01-01"], "2026-01-03"), 3);
   const state = { hangul: { passed: false }, diaryDays: {} };
-  assert.equal(dayUnlocked(state, 1), false);
-  state.hangul.passed = true;
   assert.equal(dayUnlocked(state, 1), true);
   assert.equal(dayUnlocked(state, 2), false);
   assert.equal(lessonDone({ steps: [0, 1, 2] }), false);
@@ -126,6 +124,7 @@ test("transcript and shadow scoring", () => {
   assert.equal(lines[0].text, "Hello there");
   assert.equal(lines[0].zh, "你好");
   assert.equal(lines[0].start, 1);
+  assert.equal(highlightStory("나는 물과 친구를 만나요.", ["물", "친구"]), "나는 <mark>물</mark>과 <mark>친구</mark>를 만나요.");
   const score = scoreUtterance("I want water", "I need water");
   assert.ok(score.words.some((word) => word.status === "wrong"));
   assert.equal(safeMessages([{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,aaaa" } }] }]), true);

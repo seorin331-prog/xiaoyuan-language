@@ -13,11 +13,11 @@ export function linksFor(piece, line) {
 }
 
 export function page(eyebrow, title, body) {
-  return `<p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1>${body}`;
+  return `<div class="eyebrow">${esc(eyebrow)}</div><h1 class="page-title">${esc(title)}</h1>${body}`;
 }
 
 export function steps(labels, current, done, base) {
-  return `<div class="steps ${labels.length === 4 ? "four" : ""}">${labels.map((label, index) => `<a class="${index === current ? "on" : ""} ${done.has(index) ? "done" : ""}" href="${base}/${index}"><b>0${index + 1}</b><span>${esc(label)}</span>${done.has(index) ? "<small>已完成</small>" : ""}</a>`).join("")}</div>`;
+  return `<div class="steps ${labels.length === 4 ? "four" : ""}">${labels.map((label, index) => `<a class="${index === current ? "active" : ""} ${done.has(index) ? "done" : ""}" href="${base}/${index}"><b>0${index + 1} · ${esc(label)}</b>${done.has(index) ? "✓ 已完成" : ""}</a>`).join("")}</div>`;
 }
 
 export function bar(done, total) {

@@ -199,6 +199,16 @@ export function localExplain(line, lang) {
   };
 }
 
+export function highlightStory(text, words) {
+  let out = esc(text);
+  for (const word of [...words].sort((a, b) => b.length - a.length)) {
+    if (!word) continue;
+    const pattern = esc(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(pattern, "giu"), (match) => `<mark>${match}</mark>`);
+  }
+  return out;
+}
+
 function fallbackChunks(text, lang) {
   const parts = String(text || "").split(/\s+/).filter(Boolean);
   const size = lang === "ko" ? 2 : 3;
