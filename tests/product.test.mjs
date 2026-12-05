@@ -91,14 +91,28 @@ test("linking marks explain every point", () => {
 });
 
 test("review intervals and lesson gates", () => {
+  // Ebbinghaus intervals [0, 1, 2, 4, 7, 15] days.
   let word = { intervalIndex: -1, lapses: 0 };
   word = scheduleWord(word, 2, "2026-01-01");
+  assert.equal(word.intervalIndex, 0);
+  assert.equal(word.due, "2026-01-01");
+  assert.equal(word.streak, 1);
+  word = scheduleWord(word, 2, "2026-01-01");
+  assert.equal(word.intervalIndex, 1);
   assert.equal(word.due, "2026-01-02");
+  assert.equal(word.streak, 2);
   word = scheduleWord(word, 2, "2026-01-02");
+  assert.equal(word.intervalIndex, 2);
+  assert.equal(word.due, "2026-01-04");
+  word = scheduleWord(word, 1, "2026-01-04");
   assert.equal(word.due, "2026-01-05");
-  word = scheduleWord(word, 1, "2026-01-05");
-  assert.equal(word.due, "2026-01-06");
   assert.equal(word.unstable, true);
+  assert.equal(word.streak, 0);
+  word = scheduleWord(word, 0, "2026-01-05");
+  assert.equal(word.intervalIndex, 0);
+  assert.equal(word.due, "2026-01-05");
+  assert.equal(word.lapses, 1);
+  assert.equal(word.wrongCount, 1);
   assert.equal(streakFrom(["2026-01-03", "2026-01-02", "2026-01-01"], "2026-01-03"), 3);
   assert.equal(weekCount(["2026-01-03"], "2026-01-03"), 1);
   assert.equal(weekCount(["2025-12-01"], "2026-01-03"), 0);
