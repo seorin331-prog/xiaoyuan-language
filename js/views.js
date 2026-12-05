@@ -391,7 +391,8 @@ function importer() {
           <p class="sub">这些平台还没有单独的数据接口，现在还抓不到内容。先把链接存为订阅，等连上再学；想马上学，就用右边的本地文件或下面的自己定制。</p>
           <label class="field-label" for="import-url">粘贴链接</label>
           <input id="import-url" placeholder="YouTube / Apple Podcasts / RSS / Bilibili / 抖音 / 小红书">
-          <h4>订阅</h4>${state.subscriptions.map((item) => `<article class="import-sub"><b>${esc(item.title)}</b><p>${esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
+          <small class="field-hint">粘贴链接只会存为订阅，不会自动识别、转写内容。想转写，请上传音频（MP3 / WAV / AAC / M4A，2.5 MB 以内）再点“转写”。</small>
+          <h4>订阅</h4>${state.subscriptions.map((item) => `<article class="import-sub"><b>${esc(item.title)}</b><p>${item.provider ? esc(item.provider) + " · " : ""}${item.status === "not_connected" ? "尚未连接" : item.status === "ready" ? "可直接学习" : esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
         </section>
         <section class="card import-card">
           <h3>📂 上传自己的素材</h3>
