@@ -122,3 +122,15 @@ h1, h2, h3, .title, .page-title { font-family: "ZCOOL KuaiLe", "Nunito", "Noto S
   .cards { grid-template-columns:1fr 1fr; }
   .list { grid-template-columns:1fr; }
 }
+.modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.modules .module { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 0; padding: 8px 10px; border-radius: 14px; }
+.modules .module-art, .modules .module-art .scene { width: 48px; }
+.modules .module-copy b { font-size: 13px; line-height: 1.25; margin: 0; }
+.modules .module-copy small, .modules .module-copy em { font-size: 11px; line-height: 1.3; margin-top: 1px; }
+@media (max-width: 620px) {
+  .modules { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .modules .module { grid-template-columns: 36px minmax(0, 1fr); gap: 6px; padding: 7px 8px; }
+  .modules .module-art, .modules .module-art .scene { width: 36px; }
+  .modules .module-copy b { font-size: 12px; }
+  .modules .module-copy small, .modules .module-copy em { font-size: 10px; }
+}
