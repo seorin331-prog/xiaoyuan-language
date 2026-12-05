@@ -250,3 +250,49 @@ body {
 .story { background: #fffdf8; border: 2px dashed #F6C9D4; border-radius: 18px; padding: 14px 16px; line-height: 2; font-size: 15px; }
 @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .title-sticker { animation: none; } }
+
+/* ---- 2026-12-06: Import page redesign (less stiff, Tingdiandian-style import) ----
+   The old page was one cramped form card; fields were misaligned, partly
+   because .grid-3 never had a CSS rule. Now: grouped cards, labels above
+   fields, platform chips with honest connection status, drag-and-drop zone. */
+.import-hero { display: flex; gap: 16px; align-items: center; background: linear-gradient(135deg, #FDE8EE 0%, #FFF6E3 100%); border: 2px dashed #F6C9D4; border-radius: 22px; padding: 16px 18px; margin: 0 0 14px; }
+.import-face { width: 96px; flex: none; }
+.import-face .xiaoyuan { width: 96px; }
+.import-tagline { font-family: "ZCOOL KuaiLe", "Noto Sans SC", sans-serif; font-size: 19px; color: #3D5A48; margin: 0 0 6px; }
+.import-hero .sub { margin: 0 0 8px; }
+.import-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; font-size: 12px; color: #6d7b72; }
+.import-flow span { color: #a0a39b; }
+.import-flow b { background: #fffdf8; border-radius: 999px; padding: 4px 10px; color: #3D5A48; box-shadow: 0 4px 10px #3d5a4812; }
+.import-flow i { font-style: normal; color: #F9A8B8; font-weight: 700; }
+.import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; margin-bottom: 12px; }
+.import-card { border-radius: 22px; }
+.import-card h3 { font-family: "ZCOOL KuaiLe", "Noto Sans SC", sans-serif; font-size: 18px; color: #3D5A48; margin: 0 0 6px; }
+.import-card h4 { font-size: 13px; color: #3D5A48; margin: 14px 0 6px; }
+.import-card .sub { margin: 0 0 10px; }
+.import-card input, .import-card textarea, .import-card select { width: 100%; box-sizing: border-box; }
+.platform-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.platform-chip { display: inline-flex; align-items: center; gap: 6px; background: #E7F6EE; color: #3D5A48; border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+.platform-chip em { font-style: normal; background: #F9A8B8; color: #6d3140; border-radius: 999px; padding: 2px 7px; font-size: 10px; }
+.import-sub { background: #f7f6f1; border-radius: 12px; padding: 8px 10px; margin: 6px 0; }
+.import-sub b { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.import-sub p { margin: 2px 0 0; font-size: 11px; color: #6d7b72; }
+.dropzone { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; background: #FDEEF2; border: 2px dashed #F9A8B8; border-radius: 18px; padding: 20px 14px; margin: 0 0 12px; cursor: pointer; }
+.dropzone.over { background: #FDE8EE; border-color: #3D5A48; transform: scale(1.01); }
+.dropzone-icon { font-size: 28px; }
+.dropzone b { color: #3D5A48; font-size: 13px; }
+.dropzone small { color: #6d7b72; font-size: 11px; line-height: 1.6; }
+.dropzone input { display: none; }
+.field-label { display: block; font-weight: 700; font-size: 12px; color: #3D5A48; margin: 12px 0 6px; }
+.field-label input, .field-label select { margin-top: 6px; font-weight: 400; }
+.field-hint { display: block; color: #858b83; font-size: 11px; line-height: 1.6; margin: 4px 0 0; }
+.import-actions { margin: 14px 0 4px; }
+.import-status { background: #fffdf8; border: 2px dashed #F6C9D4; border-radius: 12px; padding: 8px 12px; font-size: 12px; line-height: 1.7; color: #6d7b72; min-height: 18px; }
+.import-status:empty { display: none; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.grid-3 .field-label { margin-top: 0; }
+@media (max-width: 900px) {
+  .import-grid { grid-template-columns: 1fr; }
+  .import-hero { flex-direction: column; align-items: flex-start; }
+  .import-face, .import-face .xiaoyuan { width: 72px; }
+  .grid-3 { grid-template-columns: 1fr; }
+}
