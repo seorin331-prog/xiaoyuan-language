@@ -129,12 +129,37 @@ export async function openExplain(line, lang) {
   const speech = lang === "ko" ? (line.speech || detectSpeech(line.text)) : null;
   openSheet(`<header class="sheet-head"><h2>这句话</h2></header>
     <p class="src">${esc(line.text)}</p><p>${esc(line.zh || "")}</p>
-    <p>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么。"))}</p>
-    <ul>${(line.chunks || []).map((chunk) => `<li>${esc(chunk.text)} · ${esc(chunk.note)}</li>`).join("") || "<li>可以按意群再听一遍。</li>"}</ul>
+    <p><b>结构：</b>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么，再看补充的细节。"))}</p>
+    ${(line.chunks || []).length ? `<h3>意群</h3><ul>${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? ` — ${esc(chunk.note)}` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让 AI 再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
     <p>${esc(line.expression || "")}</p>
     ${speech ? `<p>语气：${esc(speech.level)} · 对象：${esc(speech.to)}。${esc(speech.note)}</p><p><a href="#/owl?text=${encodeURIComponent(line.text)}">送到猫头鹰解词屋</a></p>` : ""}
     <div id="explain-more"></div>
     <button type="button" class="secondary" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">让 AI 再讲细一点</button>`);
+}
+
+// Render an AI explanation as clean sections. The prompt asks for
+// 【意群】【结构】【用法】 with no markdown; this also strips any stray
+// markdown (#, **, leading dashes) so the sheet never shows raw markup.
+function renderExplain(raw) {
+  const clean = String(raw || "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\*\*/g, "")
+    .replace(/^\s*[-•·]\s+/gm, "");
+  const parts = clean.split(/(?=【[^】]{1,12}】)/).map((part) => part.trim()).filter(Boolean);
+  const sections = parts.length ? parts : [clean.trim()];
+  return sections.map((section) => {
+    const head = section.match(/^【([^】]{1,12})】/);
+    const title = head ? head[1] : "";
+    const body = (head ? section.slice(head[0].length) : section).trim();
+    const lines = body.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    if (title === "意群") {
+      return `<h3>意群</h3><ul>${lines.map((line) => {
+        const m = line.match(/^(.*?)(?:\s*[—–-]\s*|\s*[:：]\s*)(.+)$/);
+        return m ? `<li><b>${esc(m[1].trim())}</b> — ${esc(m[2].trim())}</li>` : `<li>${esc(line)}</li>`;
+      }).join("")}</ul>`;
+    }
+    return `${title ? `<h3>${esc(title)}</h3>` : ""}${lines.map((line) => `<p>${esc(line)}</p>`).join("")}`;
+  }).join("");
 }
 
 export async function fillExplain(text, zh, lang) {
@@ -142,7 +167,11 @@ export async function fillExplain(text, zh, lang) {
   if (!slot) return;
   slot.textContent = "正在讲解…";
   try {
-    slot.textContent = await askAI(`用简体中文讲解这句${lang === "ko" ? "韩语" : "英语"}。句子：${text}。已知译文：${zh}。给出结构、两个意群、一个用法提醒。不要空话。`, 360);
+    const answer = await askAI(`用简体中文讲解这句${lang === "ko" ? "韩语" : "英语"}。句子：${text}。已知译文：${zh}。按下面格式返回，不要用 markdown，不要用 #、*、-、加粗符号，每部分另起一行：
+【意群】先把句子拆成 2-4 个意群，每行一个，格式：原文 — 中文意思
+【结构】一两句话讲清句子结构
+【用法】一个用法提醒，不要空话`, 420);
+    slot.innerHTML = renderExplain(answer);
   } catch (error) {
     slot.innerHTML = `<span class="warn">${esc(error.message)}</span>`;
   }
