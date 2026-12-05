@@ -29,6 +29,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
   ui.piece = id || "";
   const cap = hideText ? "off" : ui.cap;
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
+  const missingZh = !hideText && (lines || []).some((line) => !(line.zh || "").trim() && (line.text || "").trim());
   return `<section class="player" id="player" data-piece="${esc(id)}" data-lang="${lang}">
     <div class="bar player-controls">
       <button type="button" class="primary" data-act="play-all">播放</button>
@@ -51,6 +52,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
       <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
       <button type="button" class="secondary" data-act="resegment">AI 重新分句</button>
+      ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${ui.editing ? editHtml(id, lines) : ""}
   </section>`;
