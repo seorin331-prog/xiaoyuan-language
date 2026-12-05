@@ -1,0 +1,78 @@
+import { annotate } from "./phonetics.js";
+import { ui } from "./session.js";
+import { esc, linkify } from "./util.js";
+
+const linkStore = new Map();
+
+export function rememberLinks(id, links) {
+  linkStore.set(id, links);
+}
+
+export function linksFor(piece, line) {
+  return linkStore.get(`${piece}:${line}`) || [];
+}
+
+export function page(eyebrow, title, body) {
+  return `<p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(title)}</h1>${body}`;
+}
+
+export function steps(labels, current, done, base) {
+  return `<div class="steps ${labels.length === 4 ? "four" : ""}">${labels.map((label, index) => `<a class="${index === current ? "on" : ""} ${done.has(index) ? "done" : ""}" href="${base}/${index}"><b>0${index + 1}</b><span>${esc(label)}</span>${done.has(index) ? "<small>已完成</small>" : ""}</a>`).join("")}</div>`;
+}
+
+export function bar(done, total) {
+  const width = total ? Math.round((done / total) * 100) : 0;
+  return `<div class="meter"><span style="width:${width}%"></span></div><p class="muted">${done} / ${total}</p>`;
+}
+
+export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "" }) {
+  const cap = hideText ? "off" : ui.cap;
+  const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
+  return `<section class="player" id="player" data-piece="${esc(id)}" data-lang="${lang}">
+    <div class="bar">
+      <button type="button" class="primary" data-act="play-all">播放</button>
+      <button type="button" class="secondary" data-act="stop">停止</button>
+      <label>语速<select data-act="rate">${[0.75, 1, 1.25].map((rate) => `<option value="${rate}" ${Number(ui.rate) === rate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
+      <label>字幕<select data-act="cap" ${hideText ? "disabled" : ""}>
+        <option value="off" ${cap === "off" ? "selected" : ""}>关闭</option>
+        <option value="src" ${cap === "src" ? "selected" : ""}>原文</option>
+        <option value="bi" ${cap === "bi" ? "selected" : ""}>双语</option>
+      </select></label>
+      <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
+    </div>
+    ${media}
+    <div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap)).join("")}</div>
+    <div class="bar">
+      <button type="button" class="secondary" data-act="edit-toggle">${ui.editing ? "完成编辑" : "编辑字幕"}</button>
+      <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
+      <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
+      <button type="button" class="secondary" data-act="resegment">AI 重新分句</button>
+    </div>
+    ${ui.editing ? editHtml(id, lines) : ""}
+  </section>`;
+}
+
+function lineHtml(piece, line, index, lang, manuals, cap) {
+  const links = annotate(line.text || "", lang, manuals);
+  rememberLinks(`${piece}:${index}`, links);
+  return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}">
+    <div class="who">${esc(line.speaker || "")}</div>
+    <p class="src ${cap === "off" ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "" })}</p>
+    <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
+    ${cap === "off" ? "" : `<div class="marks">${links.map((link, mark) => `<button type="button" class="mark" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
+    <div class="bar">
+      <button type="button" data-act="play-line" data-i="${index}">这句</button>
+      <button type="button" data-act="missed" data-i="${index}">没听清</button>
+      ${cap === "off" ? "" : `<button type="button" data-act="explain" data-i="${index}">讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
+    </div>
+  </article>`;
+}
+
+function editHtml(id, lines) {
+  return `<div class="edit-list">${lines.map((line, index) => `<label class="edit-row"><span>${index + 1}</span><input data-act="edit-src" data-i="${index}" value="${esc(line.text || "")}"><input data-act="edit-zh" data-i="${index}" value="${esc(line.zh || "")}"><button type="button" data-act="merge" data-i="${index}">与下一句合并</button><button type="button" data-act="split" data-i="${index}">拆句</button></label>`).join("")}</div>`;
+}
+
+export function sceneArt(day) {
+  const tones = ["#d7e4d6", "#d9e2ef", "#f3e1cf", "#e7efd8", "#f6e7c8", "#f3d9cf", "#d9e7ea"];
+  return `<svg class="art" viewBox="0 0 160 120" aria-hidden="true"><rect width="160" height="120" rx="18" fill="${tones[(day - 1) % tones.length]}"/><circle cx="118" cy="36" r="16" fill="#fffefa"/><path d="M28 78h70l10 16H38z" fill="#547663"/><path d="M46 70c10-16 24-16 34 0" fill="none" stroke="#202b27" stroke-width="3"/><rect x="96" y="62" width="28" height="18" rx="4" fill="#fffefa" stroke="#547663"/></svg>`;
+}

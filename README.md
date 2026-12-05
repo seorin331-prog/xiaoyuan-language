@@ -1,36 +1,34 @@
 # 小源语言
 
-一个面向手机和电脑的英韩语言学习网站。当前版本包含韩语 40 音、原创前 7 天故事、英韩加长听力、上传音频与字幕、豆包 AI 口语和转录、按自选词汇生成文章并高亮目标词，以及保存在当前浏览器的生词本。
+韩语跟着小源在澄桥过 90 天，英语走精听。这一版先跑通 7 天：韩语 40 音通过后打开第 1 天到第 7 天的六步日记，英语有大约 7 天的原创精听，以及剧集、播客、导入和熏听。听力播放器、连读讲解、点词、生词本、复习、打卡和跟读是同一套，切换语言只换内容。
 
 ## 本地预览
 
-直接打开 `index.html`，或在项目目录运行：
+在项目目录启动一个静态服务器：
 
 ```powershell
 python -m http.server 8000
 ```
 
-然后访问 `http://localhost:8000`。
+打开 `http://localhost:8000`。页面用相对路径加载，GitHub Pages 的子路径和 Vercel 根目录都能用。
 
-## 发布到 GitHub Pages
+## AI 和朗读
 
-仓库 Settings → Pages → Build and deployment 选择 **GitHub Actions**。推送到 `main` 后，工作流会自动发布站点。
+浏览器只请求这两个接口：
 
-打开 [https://seorin331-prog.github.io/xiaoyuan-language/](https://seorin331-prog.github.io/xiaoyuan-language/)。页面脚本使用相对路径 `./content.js` 和 `./app.js`，因此同一份文件在 GitHub Pages 子路径和 Vercel 域名根目录都能加载。
+- `/api/ai`：火山方舟对话，用于讲解、咖啡馆对话、转写、分句和等级判断。
+- `/api/tts`：豆包语音合成 2.0。
 
-GitHub Pages 只托管静态文件。页面在 `seorin331-prog.github.io` 上时，`/api/ai` 和 `/api/tts` 会请求 `https://xiaoyuan-language.vercel.app`；在 Vercel 域名上打开时，这两个接口仍走当前域名。朗读优先使用豆包语音，额度用尽或服务不可用时退回浏览器语音。跟读识别使用浏览器 Web Speech API（支持时启用）。生词保存在本地浏览器。
+密钥只放在 Vercel 环境变量里，不要写进仓库、网页或日志。常用变量是 `ARK_API_KEY`、可选的 `ARK_MODEL`，以及朗读用的 `ARK_TTS_API_KEY`（不填则回退到 `ARK_API_KEY`）。字符上限用 `ARK_TTS_CHAR_LIMIT`，默认 20000。额度用尽后把 `ARK_TTS_DISABLED` 设为 `1`，新实例就不会再去请求合成。
 
-## 让所有访客共用豆包 AI 和朗读
+在 `seorin331-prog.github.io` 打开时，这两个接口会发到 `https://xiaoyuan-language.vercel.app`。在 Vercel 域名上打开时，接口与页面同源。
 
-GitHub Pages 不能运行 Serverless Function，也不能安全保存共享 API Key。AI 由 `/api/ai` 转发到火山方舟，朗读由 `/api/tts` 转发到豆包语音。Key 留在 Vercel 环境变量，不会发到浏览器或提交到 GitHub。
+免费朗读额度用完后，接口返回 HTTP 402 `{ "error": "quota_exhausted" }`。网页会弹出“额度已用完”，并把这个状态记在浏览器里，之后不再请求 `/api/tts`，避免进入按量计费。这是上游合成额度，不是会员或充值。讲解、跟读评分和其他 AI 仍然走 `/api/ai`。
 
-部署共享版：
+YouTube、Apple Podcasts、RSS、Bilibili、抖音和小红书如果没有单独的数据接口，导入页会标明尚未连接。本地文件、站内材料和按场景生成的练习可以完成学习闭环。
 
-1. 在 [Vercel](https://vercel.com/new) 导入此 GitHub 仓库，Framework 选 **Other**，保留 `api/` 函数。
-2. 在 Vercel 项目的 Environment Variables 添加 `ARK_API_KEY`，值为火山方舟新创建的 API Key。可选添加 `ARK_MODEL`；默认值为 `doubao-seed-2-1-lite-260915`。朗读使用 `ARK_TTS_API_KEY`，未设置时回退到 `ARK_API_KEY`。
-3. 重新部署。访客应打开 GitHub Pages 地址；AI 和朗读仍然依赖 `https://xiaoyuan-language.vercel.app` 上的接口可以访问。在 Vercel 域名打开网站时，接口与页面同源。
+## 检查
 
-公开 AI 会由网站所有者的火山方舟账户承担用量。后端对每个请求做长度限制，并设置了基础的每 IP 请求频率限制；上线后仍应在火山方舟控制台设置用量或账单告警。
-
-听力资料可导入音频与 TXT/SRT/VTT 文字稿；SRT/VTT 时间戳可用于按句跳转。共享版豆包转录支持 MP3/WAV/AAC/M4A，小文件上限 2.5 MB。英语点词查释义使用 Free Dictionary API；读音也会显示可用的音频发音项。浏览器没有相应朗读音色时会退回系统语音。
-
+```powershell
+npm test
+```

@@ -1,0 +1,16 @@
+export const ui = {
+  rate: 1,
+  cap: "bi",
+  loop: false,
+  index: 0,
+  piece: "",
+  quiz: { i: 0, correct: 0, done: false, rate: 0 },
+  review: 0,
+  flipped: false,
+  chatScene: "",
+  chat: [],
+  chatBusy: false,
+  practice: { mode: "listen", index: 0, picked: "" },
+  shadow: { html: "", attempts: 0, hard: [], text: "" },
+  hangulTab: "read",
+};

@@ -1,0 +1,294 @@
+import { dayKey } from "./util.js";
+import { scheduleWord } from "./progress.js";
+import { VOICES } from "./voices.js";
+
+const KEY = "xy.v2";
+
+function blank() {
+  return {
+    version: 2,
+    user: {
+      id: "",
+      nickname: "小源的同学",
+      createdAt: Date.now(),
+      localSession: true,
+      providers: {
+        apple: { status: "not_connected" },
+        google: { status: "not_connected" },
+        wechat: { status: "not_connected" },
+        phone: { status: "not_connected" },
+      },
+    },
+    devices: [],
+    settings: {
+      uiLang: "zh",
+      nativeLang: "zh",
+      learningLangs: ["ko", "en"],
+      view: "list",
+      voices: {
+        ko: { id: VOICES.ko[0].id, favorite: true },
+        en: { id: VOICES.en[0].id, favorite: true },
+        zh: { id: VOICES.zh[0].id, favorite: true },
+      },
+      shadowIntroSeen: false,
+    },
+    activeLang: "ko",
+    hangul: { passed: false, best: 0, attempts: 0 },
+    diaryDays: {},
+    lessons: {},
+    words: { ko: [], en: [] },
+    sentences: [],
+    practiceRecords: [],
+    shadowingRecords: [],
+    checkins: [],
+    stats: { studyMs: 0, passiveMs: 0, blindCorrect: 0, blindTotal: 0, shadowSum: 0, shadowN: 0, vocabReuse: 0 },
+    imports: [],
+    collections: [],
+    subscriptions: [],
+    playlists: [{ id: "passive-main", title: "今天的熏听", itemIds: [], sleepMin: 0 }],
+    tasks: [],
+    cafeDone: {},
+    edits: {},
+  };
+}
+
+function storage() {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export const state = load();
+
+function load() {
+  const box = storage();
+  let saved = null;
+  try {
+    saved = JSON.parse(box?.getItem(KEY) || "null");
+  } catch {
+    saved = null;
+  }
+  const next = normalize(saved && saved.version === 2 ? saved : blank());
+  migrateLegacy(next, box);
+  ensureDevice(next, box);
+  if (!next.user.id) next.user.id = `user-${Math.random().toString(36).slice(2, 10)}`;
+  return next;
+}
+
+function normalize(raw) {
+  const base = blank();
+  const next = { ...base, ...raw };
+  next.user = { ...base.user, ...(raw.user || {}) };
+  next.user.providers = { ...base.user.providers, ...(raw.user?.providers || {}) };
+  next.settings = { ...base.settings, ...(raw.settings || {}) };
+  next.settings.voices = { ...base.settings.voices, ...(raw.settings?.voices || {}) };
+  next.hangul = { ...base.hangul, ...(raw.hangul || {}) };
+  next.words = { ko: raw.words?.ko || [], en: raw.words?.en || [] };
+  next.stats = { ...base.stats, ...(raw.stats || {}) };
+  next.diaryDays = raw.diaryDays || {};
+  next.lessons = raw.lessons || {};
+  next.sentences = raw.sentences || [];
+  next.practiceRecords = raw.practiceRecords || [];
+  next.shadowingRecords = raw.shadowingRecords || [];
+  next.checkins = raw.checkins || [];
+  next.imports = raw.imports || [];
+  next.collections = raw.collections || [];
+  next.subscriptions = raw.subscriptions || [];
+  next.playlists = raw.playlists?.length ? raw.playlists : base.playlists;
+  next.tasks = raw.tasks || [];
+  next.cafeDone = raw.cafeDone || {};
+  next.edits = raw.edits || {};
+  next.devices = raw.devices || [];
+  if (next.activeLang !== "en" && next.activeLang !== "ko") next.activeLang = "ko";
+  if (!["zh", "en", "ko"].includes(next.settings.uiLang)) next.settings.uiLang = "zh";
+  return next;
+}
+
+function migrateLegacy(next, box) {
+  if (!box || next.migratedLegacy) return;
+  try {
+    const old = JSON.parse(box.getItem("xyStudy") || "null");
+    if (!old) return;
+    for (const lang of ["ko", "en"]) {
+      for (const word of old.words?.[lang] || []) {
+        if (!next.words[lang].some((item) => item.word === word.word)) {
+          next.words[lang].push({
+            id: `${lang}:${String(word.word).toLowerCase()}`,
+            word: word.word,
+            lang,
+            pos: word.pos || "",
+            ipa: "",
+            meaning: word.meaning || "",
+            example: word.example || "",
+            exampleZh: "",
+            sourceSentence: word.example || "",
+            sourceLesson: word.source || "",
+            created: word.created || dayKey(),
+            due: word.due || dayKey(),
+            intervalIndex: 0,
+            lapses: 0,
+            unstable: false,
+          });
+        }
+      }
+    }
+    if (old.ko?.soundPassed) next.hangul.passed = true;
+    next.migratedLegacy = true;
+  } catch {
+    /* ignore broken legacy data */
+  }
+}
+
+function deviceName() {
+  const ua = globalThis.navigator?.userAgent || "";
+  if (/Mobile|Android|iPhone/i.test(ua)) return "手机浏览器";
+  return "桌面浏览器";
+}
+
+function ensureDevice(next, box) {
+  if (!box) return;
+  let id = box.getItem("xy.device");
+  if (!id) {
+    id = `dev-${Math.random().toString(36).slice(2, 10)}`;
+    box.setItem("xy.device", id);
+  }
+  const found = next.devices.find((device) => device.id === id);
+  if (found) found.lastSeen = Date.now();
+  else next.devices.push({ id, name: deviceName(), primary: next.devices.length === 0, lastSeen: Date.now() });
+  if (!next.devices.some((device) => device.primary) && next.devices[0]) next.devices[0].primary = true;
+  next.user.currentDeviceId = id;
+}
+
+export function save() {
+  const box = storage();
+  if (!box) return;
+  const copy = JSON.parse(JSON.stringify(state));
+  for (const item of copy.imports || []) delete item.blobUrl;
+  box.setItem(KEY, JSON.stringify(copy));
+}
+
+export function currentDevice() {
+  return state.devices.find((device) => device.id === state.user.currentDeviceId) || state.devices[0];
+}
+
+export function setPrimary(id) {
+  state.devices.forEach((device) => { device.primary = device.id === id; });
+  save();
+}
+
+export function removeDevice(id) {
+  if (id === state.user.currentDeviceId) return false;
+  state.devices = state.devices.filter((device) => device.id !== id);
+  if (!state.devices.some((device) => device.primary) && state.devices[0]) state.devices[0].primary = true;
+  save();
+  return true;
+}
+
+export function diaryProgress(day) {
+  if (!state.diaryDays[day]) state.diaryDays[day] = { steps: [], missed: [], revealed: false, drilled: false };
+  return state.diaryDays[day];
+}
+
+export function lessonProgress(id) {
+  if (!state.lessons[id]) state.lessons[id] = { steps: [], replays: 0, listens: 0, reads: 0, gistCorrect: 0, gistTotal: 0, resume: 0 };
+  return state.lessons[id];
+}
+
+export function markStep(list, step) {
+  if (!list.includes(step)) list.push(step);
+}
+
+export function addWord(entry) {
+  const lang = entry.lang === "en" ? "en" : "ko";
+  const word = String(entry.word || "").trim();
+  if (!word) return null;
+  const id = `${lang}:${word.toLowerCase()}`;
+  const list = state.words[lang];
+  if (list.some((item) => item.id === id)) return list.find((item) => item.id === id);
+  const item = {
+    id,
+    word,
+    lang,
+    pos: entry.pos || "",
+    ipa: entry.ipa || entry.rom || "",
+    meaning: entry.meaning || entry.zh || "",
+    example: entry.example || "",
+    exampleZh: entry.exampleZh || "",
+    sourceSentence: entry.sourceSentence || entry.example || "",
+    sourceLesson: entry.sourceLesson || "",
+    contextMeaning: entry.contextMeaning || "",
+    collocation: entry.collocation || "",
+    synonym: entry.synonym || "",
+    antonym: entry.antonym || "",
+    created: dayKey(),
+    due: dayKey(),
+    intervalIndex: -1,
+    lapses: 0,
+    unstable: true,
+    reviews: 0,
+  };
+  list.unshift(item);
+  save();
+  return item;
+}
+
+export function gradeWord(id, grade) {
+  for (const lang of ["ko", "en"]) {
+    const index = state.words[lang].findIndex((word) => word.id === id);
+    if (index >= 0) {
+      state.words[lang][index] = scheduleWord(state.words[lang][index], grade, dayKey());
+      save();
+      return state.words[lang][index];
+    }
+  }
+  return null;
+}
+
+export function checkIn(source) {
+  const date = dayKey();
+  if (!state.checkins.some((item) => item.date === date)) state.checkins.push({ date, source, lang: state.activeLang });
+  save();
+}
+
+export function addShadow(record) {
+  state.shadowingRecords.unshift({ ...record, at: Date.now() });
+  state.stats.shadowSum += record.pronunciation || 0;
+  state.stats.shadowN += 1;
+  save();
+}
+
+export function addPractice(record) {
+  state.practiceRecords.unshift({ ...record, at: Date.now() });
+  if (record.ok) {
+    const list = state.words[record.lang] || [];
+    if (list.some((word) => word.word === record.word)) state.stats.vocabReuse += 1;
+  }
+  save();
+}
+
+export function scheduleBare(item) {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  const key = dayKey(date);
+  const id = `bare-${item.id}-${key}`;
+  if (state.tasks.some((task) => task.id === id)) return;
+  state.tasks.push({ id, date: key, lang: item.lang, title: `无字幕再听 · ${item.title}`, href: `#/listen/${item.id}?bare=1`, kind: "bare" });
+  save();
+}
+
+export function exportData() {
+  return JSON.stringify({ ...state, exportedAt: Date.now() }, null, 2);
+}
+
+export function importData(raw) {
+  const incoming = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (!incoming || typeof incoming !== "object" || incoming.version !== 2) throw new Error("这不是小源语言的进度文件。");
+  const merged = normalize(incoming);
+  const mine = currentDevice();
+  if (mine && !merged.devices.some((device) => device.id === mine.id)) merged.devices.push({ ...mine, lastSeen: Date.now(), primary: false });
+  Object.assign(state, merged);
+  ensureDevice(state, storage());
+  save();
+}

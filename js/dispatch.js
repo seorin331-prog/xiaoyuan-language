@@ -1,0 +1,717 @@
+import { catalog, pieceById, sceneById } from "../content/index.js";
+import { linksFor } from "./bits.js";
+import { aiPracticePrompt, askAI, askMessages, linkStatus, transcribeFile } from "./api.js";
+import { loopSpeak, setRate, speak, speakSequence, stopAudio } from "./audio.js";
+import { epubText } from "./epub.js";
+import { idbGet, idbPut } from "./idb.js";
+import { parseCefr } from "./progress.js";
+import { ui } from "./session.js";
+import { closeSheet, fillExplain, openExplain, openLink, openWord, playSay, saveFromSheet } from "./sheets.js";
+import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
+import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, importData, lessonProgress, markStep, removeDevice, save, scheduleBare, setPrimary, state } from "./store.js";
+import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
+
+let render = () => {};
+let shadowMode = "lag";
+let extensiveTimer = 0;
+
+export function setRenderer(fn) {
+  render = fn;
+}
+
+export async function dispatch(act, el, event) {
+  try {
+    await run(act, el, event);
+  } catch (error) {
+    toast(error.message || "没有完成。");
+    const slot = document.getElementById("chat-status") || document.getElementById("import-status") || document.getElementById("owl-out");
+    if (slot) slot.textContent = error.message || "出错了。";
+  }
+}
+
+async function run(act, el) {
+  if (act === "close-sheet") return closeSheet();
+  if (act === "word") return openWord(el.dataset.word, el.dataset.lang || state.activeLang, el.dataset.sentence || "", el.dataset.zh || "");
+  if (act === "say" || act === "preview-voice") return playSay(act === "preview-voice" ? previewButton(el) : el);
+  if (act === "save-word") return saveFromSheet(el);
+  if (act === "ai-explain") return fillExplain(el.dataset.text, el.dataset.zh, el.dataset.lang);
+  if (act === "link") return openLink(linksFor(el.dataset.piece, el.dataset.line)[Number(el.dataset.n)]);
+  if (act === "explain") return explainCurrent(el);
+  if (act === "stop") return stopAudio();
+  if (act === "checkin") { checkIn("home"); toast("今天已打卡"); return render(); }
+  if (act === "hangul-tab") { ui.hangulTab = el.dataset.tab; return render(); }
+  if (act === "stroke") return stroke(el.dataset.g);
+  if (act === "quiz") return answerQuiz(el.dataset.choice);
+  if (act === "quiz-reset") { ui.quiz = { i: 0, correct: 0, done: false, rate: 0 }; return render(); }
+  if (act === "diary-next") return diaryNext(el);
+  if (act === "reveal-diary") { diaryProgress(Number(el.dataset.day)).revealed = true; save(); return render(); }
+  if (act === "save-known") return saveKnown(el);
+  if (act === "miss-word") return missWord(el);
+  if (act === "drill") return showDrill(el);
+  if (act === "finish-day") return finishDay(Number(el.dataset.day));
+  if (act === "shadow-start") return startShadow(el);
+  if (act === "shadow-mode") { shadowMode = el.dataset.mode; toast(modeLabel(shadowMode)); return; }
+  if (act === "shadow-submit") return submitShadow(el);
+  if (act === "flip") { ui.flipped = true; return render(); }
+  if (act === "grade") return grade(el);
+  if (act === "print-vocab") return printVocab();
+  if (act === "owl") return runOwl();
+  if (act === "owl-fill") { const box = document.getElementById("owl-text"); if (box) box.value = el.dataset.text; return; }
+  if (act === "send-chat") return sendChat(el.dataset.scene, document.getElementById("chat-input")?.value || "");
+  if (act === "mic") return micChat(el.dataset.scene);
+  if (act === "end-chat") return endChat(el.dataset.scene);
+  if (act === "exam") return answerExam(el);
+  if (act === "practice") return answerPractice(el);
+  if (act === "practice-type") return answerTyped(el.dataset.word);
+  if (act === "play-all") return playAll();
+  if (act === "play-line") return playIndex(Number(el.dataset.i));
+  if (act === "missed") { ui.index = Number(el.dataset.i); toast("再听这一句"); return playIndex(ui.index); }
+  if (act === "loop") { ui.loop = !ui.loop; return render(); }
+  if (act === "edit-toggle") { ui.editing = !ui.editing; return render(); }
+  if (act === "merge") return mergeLine(Number(el.dataset.i));
+  if (act === "split") return splitLine(Number(el.dataset.i));
+  if (act === "resegment") return resegment();
+  if (act === "export-srt") return exportLines("srt");
+  if (act === "export-txt") return exportLines("txt");
+  if (act === "ls-done") return finishLs(el.dataset.id, Number(el.dataset.step));
+  if (act === "replay") return replay(el.dataset.id);
+  if (act === "gist") return gist(el);
+  if (act === "save-import") return saveImport();
+  if (act === "transcribe") return transcribe();
+  if (act === "generate") return generatePractice();
+  if (act === "toggle-view") { state.settings.view = state.settings.view === "grid" ? "list" : "grid"; save(); return render(); }
+  if (act === "queue") return queue(el.dataset.id);
+  if (act === "passive-play") return playPassive();
+  if (act === "save-nick") { state.user.nickname = document.getElementById("nick")?.value.trim() || "小源的同学"; state.user.localSession = true; save(); toast("已保存在这台设备"); return render(); }
+  if (act === "provider") return toast(`${el.dataset.name} 尚未连接。现在用的是保存在这台设备上的本地账号。`);
+  if (act === "primary") { setPrimary(el.dataset.id); return render(); }
+  if (act === "remove-device") { if (!removeDevice(el.dataset.id)) toast("当前这台设备不能移除"); return render(); }
+  if (act === "favorite-voice") { state.settings.voices[el.dataset.lang] = { id: el.dataset.id, favorite: true }; save(); toast("已收藏这个音色"); return render(); }
+  if (act === "export-progress") return download("xiaoyuan-progress.json", exportData(), "application/json");
+  if (act === "resume") { const prog = lessonProgress(el.dataset.id); location.hash = `#/listen/${el.dataset.id}/2`; ui.index = prog.resume || 0; return; }
+  if (act === "extensive") return startExtensive();
+  if (act === "cefr") return analyzeCefr(el.dataset.id);
+  if (act === "add-collection") return addCollection();
+  if (act === "toggle-collection") return toggleCollection(el);
+  if (act === "subscribe") return subscribe(el.dataset.id);
+  if (act === "filter-words") return filterWords(el.value);
+  if (act === "save-hard") {
+    for (const word of ui.shadow.hard) addWord({ word, lang: el.dataset.lang || state.activeLang, sourceLesson: "跟读", meaning: findWord(word)?.zh || "" });
+    if (el.dataset.day) {
+      const prog = diaryProgress(Number(el.dataset.day));
+      prog.missed = Array.from(new Set([...(prog.missed || []), ...ui.shadow.hard]));
+    }
+    save();
+    toast("读错和漏掉的词已收入生词本");
+  }
+}
+
+export function onChange(el) {
+  if (el.dataset.act === "rate") { ui.rate = Number(el.value); setRate(ui.rate); return; }
+  if (el.dataset.act === "cap") { ui.cap = el.value; render(); return; }
+  if (el.dataset.act === "ui-lang") { state.settings.uiLang = el.value; save(); render(); return; }
+  if (el.dataset.act === "voice") { state.settings.voices[el.dataset.lang] = { ...(state.settings.voices[el.dataset.lang] || {}), id: el.value }; save(); return; }
+  if (el.dataset.act === "sleep") { state.playlists[0].sleepMin = Number(el.value); save(); return; }
+  if (el.dataset.act === "edit-src" || el.dataset.act === "edit-zh") return editField(el);
+  if (el.id === "word-search") return filterWords(el.value);
+  if (el.id === "progress-file" && el.files?.[0]) return el.files[0].text().then((text) => { importData(text); toast("进度已导入"); render(); }).catch((error) => toast(error.message));
+}
+
+function previewButton(el) {
+  const button = document.createElement("button");
+  button.dataset.text = el.dataset.lang === "ko" ? "안녕하세요. 천천히 들을게요." : "Hello. This is a short preview.";
+  button.dataset.lang = el.dataset.lang === "zh" ? "zh" : el.dataset.lang;
+  state.settings.voices[el.dataset.lang] = { ...(state.settings.voices[el.dataset.lang] || {}), id: el.dataset.id };
+  return button;
+}
+
+function stroke(g) {
+  const item = [...catalog.vowels, ...catalog.consonants].find((letter) => letter.g === g);
+  const slot = document.getElementById(`stroke-${g}`);
+  if (!item || !slot) return;
+  const next = slot.childElementCount % item.order.length;
+  slot.insertAdjacentHTML("beforeend", `<span>${next + 1}. ${item.order[next]}</span> `);
+}
+
+function answerQuiz(choice) {
+  const question = catalog.spellingQuiz[ui.quiz.i];
+  if (choice === question.answer) ui.quiz.correct += 1;
+  ui.quiz.i += 1;
+  if (ui.quiz.i >= catalog.spellingQuiz.length) {
+    ui.quiz.done = true;
+    ui.quiz.rate = ui.quiz.correct / catalog.spellingQuiz.length;
+    state.hangul.attempts += 1;
+    state.hangul.best = Math.max(state.hangul.best, ui.quiz.rate);
+    if (ui.quiz.rate >= catalog.passRate) state.hangul.passed = true;
+    save();
+  }
+  render();
+}
+
+function diaryNext(el) {
+  const day = Number(el.dataset.day);
+  const step = Number(el.dataset.step);
+  const prog = diaryProgress(day);
+  if (step === 2 && !prog.revealed) return toast("先盲听，再打开文稿。");
+  if (step === 3 && !prog.drilled) return toast("先做一次替换。");
+  if (step === 4 && !prog.expressed && !state.cafeDone[catalog.diary[day - 1].cafe]) return toast("先跟读一句，或把咖啡馆场景走完。");
+  markStep(prog.steps, step);
+  save();
+  if (step < 5) location.hash = `#/diary/${day}/${step + 1}`;
+  else render();
+}
+
+function saveKnown(el) {
+  const word = findWord(el.dataset.word);
+  addWord({ ...(word || {}), word: el.dataset.word, lang: el.dataset.lang || "ko", meaning: el.dataset.meaning || word?.zh, sourceLesson: "课文" });
+  toast("已收入生词本");
+}
+
+function missWord(el) {
+  const prog = diaryProgress(Number(el.dataset.day));
+  prog.missed = prog.missed || [];
+  if (!prog.missed.includes(el.dataset.word)) prog.missed.push(el.dataset.word);
+  saveKnown(el);
+  save();
+}
+
+function findWord(text) {
+  for (const day of catalog.diary) {
+    const found = day.words.find((word) => word.word === text);
+    if (found) return found;
+  }
+  for (const lesson of catalog.lessons) {
+    const found = (lesson.words || []).find((word) => word.word === text);
+    if (found) return found;
+  }
+  return null;
+}
+
+function showDrill(el) {
+  const slot = document.getElementById(`drill-${el.dataset.day}`) || el.parentElement?.nextElementSibling;
+  if (slot) slot.textContent = el.dataset.out;
+  if (el.dataset.day) {
+    diaryProgress(Number(el.dataset.day)).drilled = true;
+    save();
+  }
+  speak(el.dataset.out, "ko", ui.rate);
+}
+
+function finishDay(day) {
+  const prog = diaryProgress(day);
+  const missing = [0, 1, 2, 3, 4].filter((step) => !(prog.steps || []).includes(step));
+  if (missing.length) return toast("还有步骤没完成，这一天先不算结束。");
+  markStep(prog.steps, 5);
+  prog.completedAt = new Date().toISOString();
+  for (const word of prog.missed || []) addWord({ word, lang: "ko", sourceLesson: `第 ${day} 天`, meaning: findWord(word)?.zh || "" });
+  checkIn(`diary-${day}`);
+  save();
+  toast(`第 ${day} 天完成`);
+  location.hash = "#/diary";
+}
+
+async function startShadow(el) {
+  const lang = el.dataset.lang || state.activeLang;
+  const box = document.getElementById("shadow-box");
+  if (!state.settings.shadowIntroSeen) {
+    state.settings.shadowIntroSeen = true;
+    save();
+    if (box) box.innerHTML = `<p>${shadowIntro(lang)}</p>`;
+  }
+  const mic = await ensureMic();
+  if (!mic.ok) {
+    if (box) box.innerHTML = `<p class="warn">${denialText(mic.reason)}</p><textarea id="shadow-fallback" placeholder="把你跟读的句子打在这里"></textarea><button type="button" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button>`;
+    return;
+  }
+  if (box) box.textContent = "先听，落后半拍再开口。";
+  try {
+    const result = await runShadow({ text: el.dataset.text, lang, rate: ui.rate, mode: shadowMode });
+    if (result.phase !== "said") {
+      if (box) box.innerHTML = `<p>${result.phase === "rhythm" ? "先听节奏。准备好后再跟一次。" : "原句听完了。现在再跟一次。"}</p><button type="button" data-act="shadow-start" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">再跟一次</button>`;
+      return;
+    }
+    showShadowResult(el, result.text, result.said || "");
+  } catch (error) {
+    if (box) box.innerHTML = `<p class="warn">${error.message}</p><textarea id="shadow-fallback"></textarea><button type="button" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button>`;
+  }
+}
+
+function submitShadow(el) {
+  showShadowResult(el, el.dataset.text, document.getElementById("shadow-fallback")?.value || "");
+}
+
+function showShadowResult(el, expected, said) {
+  const scored = renderScore(expected, said);
+  ui.shadow.html = scored.html;
+  ui.shadow.attempts += 1;
+  ui.shadow.hard = scored.hard;
+  ui.shadow.text = expected;
+  const box = document.getElementById("shadow-box");
+  if (box) box.innerHTML = `${scored.html}<div class="bar"><button type="button" data-act="shadow-start" data-text="${expected}" data-lang="${el.dataset.lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">再跟一次</button><button type="button" data-act="save-hard" data-lang="${el.dataset.lang}" data-piece="${el.dataset.piece || ""}" data-day="${el.dataset.day || ""}">收下读错的词</button></div>${harderHint(el.dataset.lang, scored.score.pronunciation)}`;
+  addShadow({ lang: el.dataset.lang, text: expected, said, pronunciation: scored.score.pronunciation, fluency: scored.score.fluency, piece: el.dataset.piece || "" });
+  if (el.dataset.day) {
+    const prog = diaryProgress(Number(el.dataset.day));
+    prog.expressed = true;
+    prog.missed = Array.from(new Set([...(prog.missed || []), ...scored.hard]));
+    save();
+  }
+  if (el.dataset.piece) {
+    const prog = lessonProgress(el.dataset.piece);
+    prog.expressed = true;
+    prog.listens = (prog.listens || 0) + 1;
+    save();
+  }
+}
+
+function harderHint(lang, score) {
+  if (ui.shadow.attempts < 2 || score >= 55) return "";
+  if (lang === "ko") return `<p>还是难的话，先回到 40 音或前一天的短句。可以把语速放慢，或只跟前半句。</p>`;
+  return `<p>还是难的话，换一段低一个 CEFR 等级的材料。也可以先放慢、缩短，或听完再跟。</p>`;
+}
+
+function modeLabel(mode) {
+  return { slow: "已改成慢速", short: "只跟前几个词", repeat: "先听完，再跟", rhythm: "先听节奏", lag: "半拍跟读" }[mode] || mode;
+}
+
+function grade(el) {
+  gradeWord(el.dataset.id, Number(el.dataset.grade));
+  ui.flipped = false;
+  ui.review += 1;
+  render();
+}
+
+function printVocab() {
+  const list = state.words[state.activeLang] || [];
+  const win = window.open("", "_blank");
+  if (!win) return toast("浏览器拦截了打印窗口。允许弹窗后就能存成 PDF。");
+  win.document.write(`<!doctype html><meta charset="utf-8"><title>生词</title><style>body{font-family:sans-serif;padding:24px} li{margin:8px 0}</style><h1>${state.activeLang === "ko" ? "韩语" : "英语"}生词</h1><ol>${list.map((word) => `<li><b>${word.word}</b> ${word.meaning || ""}<br>${word.example || ""}</li>`).join("")}</ol>`);
+  win.document.close();
+  win.focus();
+  win.print();
+}
+
+async function runOwl() {
+  const text = document.getElementById("owl-text")?.value.trim();
+  const slot = document.getElementById("owl-out");
+  if (!text || !slot) return toast("先放进一句韩语。");
+  const local = localExplain({ text, zh: "" }, "ko");
+  slot.innerHTML = `<article class="card"><p>本地判断：${local.speech.level}，对${local.speech.to}。${local.speech.note}</p><p id="owl-ai">正在请 AI 改写成对店员、朋友和长辈的三句…</p></article>`;
+  try {
+    document.getElementById("owl-ai").textContent = await askAI(`你是韩语语气老师。句子：${text}。用简体中文说明敬语等级、语气和听话人。然后分别改写成对店员、对朋友、对长辈的三句韩语，每句附中文。不要编造不存在的语法。`, 700);
+  } catch (error) {
+    document.getElementById("owl-ai").innerHTML = `<span class="warn">${error.message}</span>`;
+  }
+}
+
+async function sendChat(id, text) {
+  const scene = sceneById(id);
+  const clean = text.trim();
+  if (!scene || !clean) return;
+  const input = document.getElementById("chat-input");
+  if (input) input.value = "";
+  ui.chat.push({ role: "user", text: clean });
+  ui.chatBusy = true;
+  render();
+  try {
+    const history = ui.chat.slice(-8).map((item) => `${item.role}: ${item.text}`).join("\n");
+    const answer = await askAI(`你在澄桥的原创情景里扮演${scene.role}。场景：${scene.title}。目标：${scene.goal}。只用韩语说 1 到 3 句，下一行以“中文：”写出翻译。不要使用任何现成教材角色。\n${history}`, 500);
+    const [ko, zh] = answer.split(/中文[:：]/);
+    ui.chat.push({ role: "bot", text: ko.trim(), zh: (zh || "").trim() });
+  } catch (error) {
+    ui.chat.push({ role: "bot", text: `没有收到回复。${error.message}` });
+  }
+  ui.chatBusy = false;
+  render();
+}
+
+async function micChat(id) {
+  const mic = await ensureMic();
+  const slot = document.getElementById("chat-status");
+  if (!mic.ok) { if (slot) slot.textContent = denialText(mic.reason); return; }
+  const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  if (!Recognition) { if (slot) slot.textContent = "这个浏览器不能识别语音，请打字。"; return; }
+  const rec = new Recognition();
+  rec.lang = "ko-KR";
+  rec.onresult = (event) => sendChat(id, event.results[0][0].transcript || "");
+  rec.onerror = () => { if (slot) slot.textContent = "没有听清。可以改用键盘。"; };
+  rec.start();
+  if (slot) slot.textContent = "正在听…";
+}
+
+async function endChat(id) {
+  const scene = sceneById(id);
+  ui.chatBusy = true;
+  render();
+  try {
+    const transcript = ui.chat.map((item) => item.text).join("\n");
+    const answer = await askAI(`根据这段韩语练习给简体中文批改。先给一句更自然的说法，再指出一个问题，最后用“词：韩语|中文”列出最多 3 个可收入生词本的词。场景：${scene?.title}。\n${transcript}`, 700);
+    const words = [...answer.matchAll(/词[:：]\s*([^|\n]+)\|([^\n]+)/g)].map((match) => ({ word: match[1].trim(), meaning: match[2].trim() }));
+    ui.chat.push({ role: "bot", text: answer, words });
+    state.cafeDone[id] = true;
+    if (scene?.day) diaryProgress(scene.day).expressed = true;
+    save();
+  } catch (error) {
+    ui.chat.push({ role: "bot", text: `批改没有生成。${error.message}` });
+  }
+  ui.chatBusy = false;
+  render();
+}
+
+function answerExam(el) {
+  const question = catalog.examBank.topik.questions.find((item) => item.id === el.dataset.id);
+  const slot = document.getElementById(`exam-${el.dataset.id}`);
+  if (!question || !slot) return;
+  slot.textContent = el.dataset.choice === question.answer ? `对。${question.explanation}` : `还不是。${question.explanation}`;
+}
+
+function answerPractice(el) {
+  const ok = el.dataset.right === "true";
+  const slot = document.getElementById("practice-out");
+  if (slot) slot.textContent = ok ? "对了。" : "先收下这个词，回头复习。";
+  addPractice({ lang: state.activeLang, word: el.dataset.word, ok, mode: el.dataset.mode });
+  if (!ok) addWord({ word: el.dataset.mode === "write" ? el.dataset.word : el.dataset.word, lang: state.activeLang, meaning: findWord(el.dataset.word)?.zh || "", sourceLesson: "综合练习" });
+  ui.practice.index += 1;
+  setTimeout(render, 400);
+}
+
+function answerTyped(word) {
+  const value = document.getElementById("type-answer")?.value.trim() || "";
+  const ok = value.replace(/\s+/g, "") === word.replace(/\s+/g, "");
+  addPractice({ lang: state.activeLang, word, ok, mode: "type" });
+  if (!ok) addWord({ word, lang: state.activeLang, meaning: findWord(word)?.zh || "", sourceLesson: "综合练习" });
+  const slot = document.getElementById("practice-out");
+  if (slot) slot.textContent = ok ? "拼对了。" : `是 ${word}`;
+}
+
+function currentPiece() {
+  const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  if (parts[0] === "listen") return loadPiece(parts[1]);
+  if (parts[0] === "diary") {
+    const day = catalog.diary[Number(parts[1]) - 1];
+    if (!day) return null;
+    return { id: `day-${day.day}`, title: day.title, lang: "ko", lines: state.edits[`day-${day.day}`] || day.lines, gist: [] };
+  }
+  return null;
+}
+
+function loadPiece(id) {
+  const piece = pieceById(id) || state.imports.find((item) => item.id === id);
+  if (!piece) return null;
+  return { ...piece, lang: piece.lang || "en", lines: state.edits[id] || piece.lines || [] };
+}
+
+async function playAll() {
+  const piece = currentPiece();
+  if (!piece) return;
+  highlight(0);
+  const media = document.getElementById("media");
+  if (media?.src) { media.playbackRate = ui.rate; media.preservesPitch = true; media.currentTime = 0; await media.play(); return; }
+  await speakSequence(piece.lines.map((line) => line.text), piece.lang, ui.rate, highlight);
+}
+
+async function playIndex(index) {
+  const piece = currentPiece();
+  if (!piece?.lines?.[index]) return;
+  ui.index = index;
+  highlight(index);
+  const line = piece.lines[index];
+  const media = document.getElementById("media");
+  if (media?.src && line.start != null) {
+    media.preservesPitch = true;
+    media.playbackRate = ui.rate;
+    media.currentTime = Number(line.start) || 0;
+    media.ontimeupdate = () => {
+      if (line.end && media.currentTime >= line.end) {
+        if (ui.loop) media.currentTime = Number(line.start) || 0;
+        else media.pause();
+      }
+    };
+    await media.play();
+    return;
+  }
+  await loopSpeak(line.text, piece.lang, ui.rate, () => ui.loop);
+}
+
+function highlight(index) {
+  ui.index = index;
+  document.querySelectorAll(".line").forEach((line, lineIndex) => line.classList.toggle("on", lineIndex === index));
+  const piece = currentPiece();
+  if (piece && state.lessons[piece.id]) {
+    state.lessons[piece.id].resume = index;
+    save();
+  }
+}
+
+function explainCurrent(el) {
+  const piece = currentPiece();
+  const line = piece?.lines?.[Number(el.dataset.i)];
+  if (!line) return;
+  const local = localExplain(line, piece.lang);
+  openExplain({ ...line, ...local, chunks: line.chunks || local.chunks, speech: line.speech || local.speech }, piece.lang);
+}
+
+function ensureEdits(piece) {
+  if (!state.edits[piece.id]) state.edits[piece.id] = piece.lines.map((line) => ({ ...line }));
+  return state.edits[piece.id];
+}
+
+function editField(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = ensureEdits(piece);
+  const index = Number(el.dataset.i);
+  if (!lines[index]) return;
+  if (el.dataset.act === "edit-src") lines[index].text = el.value;
+  else lines[index].zh = el.value;
+  save();
+}
+
+function mergeLine(index) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = ensureEdits(piece);
+  if (!lines[index + 1]) return;
+  lines[index].text = `${lines[index].text} ${lines[index + 1].text}`.trim();
+  lines[index].zh = `${lines[index].zh || ""} ${lines[index + 1].zh || ""}`.trim();
+  lines.splice(index + 1, 1);
+  save();
+  render();
+}
+
+function splitLine(index) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = ensureEdits(piece);
+  const parts = String(lines[index].text || "").split(/(?<=[.!?。！？])/);
+  if (parts.length < 2) return toast("这句没有明显的句号，可以先手动改两行。");
+  const [first, ...rest] = parts;
+  lines.splice(index, 1, { ...lines[index], text: first.trim() }, { ...lines[index], text: rest.join("").trim(), zh: "" });
+  save();
+  render();
+}
+
+async function resegment() {
+  const piece = currentPiece();
+  if (!piece) return;
+  const source = (state.edits[piece.id] || piece.lines).map((line) => line.text).join(" ");
+  try {
+    const answer = await askAI(`把下面的${piece.lang === "ko" ? "韩语" : "英语"}重新分成自然句。每行：原文 | 简体中文。不要加别的话。\n${source}`, 900);
+    const lines = answer.split(/\n+/).map((row) => row.split("|")).filter((parts) => parts[0]?.trim()).map(([text, zh]) => ({ speaker: "", text: text.trim(), zh: (zh || "").trim() }));
+    if (!lines.length) throw new Error("没有分出句子。");
+    state.edits[piece.id] = lines;
+    save();
+    render();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function exportLines(kind) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = state.edits[piece.id] || piece.lines;
+  download(`${piece.title}.${kind}`, kind === "srt" ? toSrt(lines) : toTxt(lines));
+}
+
+function finishLs(id, step) {
+  const prog = lessonProgress(id);
+  if (step === 1 && !prog.gistOk) return toast("先回答大意题。答错可以再听，这一步先不算完成。");
+  if (step === 3 && !prog.expressed) return toast("先跟读一句。麦克风被拒绝时，可以把句子打出来对照。");
+  markStep(prog.steps, step);
+  const piece = loadPiece(id);
+  if (piece && [0, 1, 2, 3].every((item) => prog.steps.includes(item))) {
+    prog.completedAt = new Date().toISOString();
+    checkIn(`lesson-${id}`);
+    scheduleBare({ id, title: piece.title, lang: piece.lang || "en" });
+    toast("四步都完成了。明天可以无字幕再听一遍。");
+  }
+  save();
+  if (step < 3) location.hash = `#/listen/${id}/${step + 1}`;
+  else render();
+}
+
+async function replay(id) {
+  const prog = lessonProgress(id);
+  prog.replays = (prog.replays || 0) + 1;
+  save();
+  await playAll();
+  render();
+}
+
+function gist(el) {
+  const piece = loadPiece(el.dataset.id);
+  const question = piece?.gist?.[Number(el.dataset.q)];
+  const slot = document.getElementById(`gist-${el.dataset.q}`);
+  if (!question || !slot) return;
+  const ok = el.dataset.choice === question.answer;
+  slot.textContent = ok ? "听懂了这一问。" : "再听一遍，先别看字。";
+  const prog = lessonProgress(el.dataset.id);
+  prog.gistPicks = prog.gistPicks || {};
+  prog.gistPicks[el.dataset.q] = ok;
+  state.stats.blindTotal += 1;
+  if (ok) state.stats.blindCorrect += 1;
+  prog.gistOk = (piece.gist || []).every((_, index) => prog.gistPicks[index]);
+  save();
+}
+
+async function saveImport() {
+  const status = document.getElementById("import-status");
+  const media = document.getElementById("media-file")?.files?.[0];
+  const textFile = document.getElementById("text-file")?.files?.[0];
+  const image = document.getElementById("image-file")?.files?.[0];
+  const pasted = document.getElementById("import-text")?.value || "";
+  const url = document.getElementById("import-url")?.value || "";
+  if (!media && !textFile && !image && !pasted.trim() && !url.trim()) return toast("先选文件、粘贴文本，或放一个链接。");
+  let text = pasted;
+  let reason = "可以播放和学习。";
+  let itemStatus = "ready";
+  if (textFile) {
+    if (/\.epub$/i.test(textFile.name)) {
+      try { text = await epubText(await textFile.arrayBuffer()); }
+      catch (error) { itemStatus = "failed"; reason = error.message; }
+    } else text = await textFile.text();
+  }
+  const lines = parseTranscript(text);
+  if (!lines.length && text.trim()) lines.push(...text.split(/(?<=[.!?。！？])\s+/).filter(Boolean).slice(0, 80).map((sentence) => ({ speaker: "", text: sentence, zh: "" })));
+  const id = uid("import");
+  let mediaKey = "";
+  let mediaKind = "";
+  if (media) {
+    mediaKey = id;
+    mediaKind = media.type.startsWith("video/") ? "video" : "audio";
+    await idbPut(id, media);
+    if (mediaKind === "video") { itemStatus = "ready"; reason = "视频可以播放。自动转写目前只接受 MP3、WAV、AAC、M4A，请另传音轨或粘贴字幕。"; }
+  }
+  if (image) {
+    await idbPut(`${id}-image`, image);
+    reason = "图片已保存在这台设备。可以用它生成一段练习。";
+  }
+  if (url.trim()) {
+    const linked = linkStatus(url);
+    itemStatus = linked.status;
+    reason = linked.reason;
+    state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: linked.provider, status: linked.status, reason: linked.reason });
+  }
+  state.imports.unshift({ id, title: media?.name || textFile?.name || image?.name || "粘贴的材料", lang: state.activeLang, status: itemStatus, reason, lines, mediaKey, mediaKind, cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
+  save();
+  if (status) status.textContent = reason;
+  render();
+}
+
+async function transcribe() {
+  const status = document.getElementById("import-status");
+  const file = document.getElementById("media-file")?.files?.[0];
+  if (status) status.textContent = "正在转写…";
+  try {
+    const text = await transcribeFile(file, state.activeLang);
+    const box = document.getElementById("import-text");
+    if (box) box.value = text;
+    if (status) status.textContent = "转写完成。请看一遍再保存。";
+  } catch (error) {
+    if (status) status.textContent = `转写失败：${error.message}`;
+  }
+}
+
+async function generatePractice() {
+  const status = document.getElementById("import-status");
+  const scene = document.getElementById("gen-scene")?.value || "日常";
+  const topic = document.getElementById("gen-topic")?.value || scene;
+  const level = document.getElementById("gen-level")?.value || (state.activeLang === "ko" ? "TOPIK 1" : "A2");
+  if (status) status.textContent = "正在生成原创练习…";
+  try {
+    const answer = await askAI(aiPracticePrompt({ lang: state.activeLang, topic, level, scene }), 900);
+    const lines = answer.split(/\n+/).map((row) => row.split("|").map((part) => part.trim())).filter((parts) => parts[1]).map(([speaker, text, zh]) => ({ speaker, text, zh: zh || "" }));
+    if (lines.length < 4) throw new Error("生成的句子太少，请再试一次。");
+    const id = uid("ai");
+    state.imports.unshift({ id, title: `${scene} · ${level}`, lang: state.activeLang, status: "ready", reason: "AI 生成的原创练习", lines, cefr: state.activeLang === "en" ? level : "", level: state.activeLang === "ko" ? level : "", topic, theme: "generated", words: [], minutes: 3, gist: [{ q: "场景是什么？", choices: [scene, "无关的新闻", "一首歌", "一份菜单广告"], answer: scene }] });
+    save();
+    location.hash = `#/source/${id}`;
+  } catch (error) {
+    if (status) status.textContent = `没有生成：${error.message}`;
+  }
+}
+
+function queue(id) {
+  const list = state.playlists[0];
+  list.itemIds = list.itemIds.includes(id) ? list.itemIds.filter((item) => item !== id) : [...list.itemIds, id];
+  save();
+  render();
+}
+
+async function playPassive() {
+  const ids = state.playlists[0].itemIds;
+  if (!ids.length) return toast("先把材料放进熏听单。");
+  const started = Date.now();
+  const minutes = state.playlists[0].sleepMin;
+  const stopAt = minutes ? started + minutes * 60000 : Infinity;
+  for (const id of ids) {
+    if (Date.now() > stopAt) break;
+    const piece = loadPiece(id);
+    if (!piece?.lines?.length) continue;
+    await speakSequence(piece.lines.map((line) => line.text), piece.lang || state.activeLang, ui.rate);
+  }
+  state.stats.passiveMs += Math.min(Date.now() - started, Number.isFinite(stopAt) ? minutes * 60000 : Date.now() - started);
+  save();
+  toast("熏听先停在这里。这段时间不计入精听完成。");
+}
+
+function filterWords(value) {
+  const query = value.toLowerCase();
+  document.querySelectorAll("#word-list .card").forEach((card) => { card.hidden = query && !card.dataset.text.toLowerCase().includes(query); });
+}
+
+function addCollection() {
+  const name = document.getElementById("collection-name")?.value.trim();
+  if (!name) return;
+  state.collections.push({ id: uid("col"), name, itemIds: [] });
+  save();
+  render();
+}
+
+function toggleCollection(el) {
+  const collection = state.collections.find((item) => item.id === el.dataset.id);
+  if (!collection) return;
+  const item = el.dataset.item;
+  collection.itemIds = collection.itemIds.includes(item) ? collection.itemIds.filter((id) => id !== item) : [...collection.itemIds, item];
+  save();
+}
+
+function subscribe(id) {
+  const piece = loadPiece(id);
+  if (!piece) return;
+  state.subscriptions.unshift({ id: uid("sub"), title: piece.show || piece.title, status: "ready", reason: "站内来源，可以直接学习。", itemId: id });
+  save();
+  toast("已订阅。站内节目会留在导入页。");
+  render();
+}
+
+function startExtensive() {
+  const clock = document.getElementById("extensive-clock");
+  const started = Date.now();
+  clearInterval(extensiveTimer);
+  extensiveTimer = setInterval(() => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (clock) clock.textContent = `泛看 ${seconds} 秒。这只记在熏听时间里。`;
+    if (seconds % 15 === 0) { state.stats.passiveMs += 15000; save(); }
+  }, 1000);
+}
+
+async function analyzeCefr(id) {
+  const piece = loadPiece(id);
+  const note = document.getElementById("source-note");
+  if (!piece) return;
+  if ((piece.lang || "en") === "ko") { if (note) note.textContent = "韩语不使用 CEFR，按 40 音、TOPIK 和日记顺序。"; return; }
+  if (note) note.textContent = "正在看这段英语大概是哪个等级…";
+  try {
+    const text = (piece.lines || []).map((line) => line.text).join(" ");
+    const level = parseCefr(await askAI(`Classify this English learner audio transcript as exactly one of A1 A2 B1 B2 C1 C2. Reply with only the level.\n${text}`, 40));
+    if (!level) throw new Error("没有得到 A1 到 C2 的等级。");
+    const target = state.imports.find((item) => item.id === id);
+    if (target) target.cefr = level;
+    else state.edits[`${id}-cefr`] = level;
+    save();
+    if (note) note.textContent = `大约是 ${level}。`;
+  } catch (error) {
+    if (note) note.textContent = error.message;
+  }
+}
