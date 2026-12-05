@@ -264,7 +264,10 @@ body {
 .import-flow span { color: #a0a39b; }
 .import-flow b { background: #fffdf8; border-radius: 999px; padding: 4px 10px; color: #3D5A48; box-shadow: 0 4px 10px #3d5a4812; }
 .import-flow i { font-style: normal; color: #F9A8B8; font-weight: 700; }
-.import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; margin-bottom: 12px; }
+.import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.import-grid .import-card { height: 100%; display: flex; flex-direction: column; }
+.import-grid .import-card .platform-chips { flex: none; }
+#dropzone-hint { text-wrap: balance; }
 .import-card { border-radius: 22px; }
 .import-card h3 { font-family: "ZCOOL KuaiLe", "Noto Sans SC", sans-serif; font-size: 18px; color: #3D5A48; margin: 0 0 6px; }
 .import-card h4 { font-size: 13px; color: #3D5A48; margin: 14px 0 6px; }
