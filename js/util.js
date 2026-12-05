@@ -169,7 +169,7 @@ export function download(filename, content, type = "text/plain") {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function clip(text, max = 2400) {

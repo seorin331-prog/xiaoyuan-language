@@ -59,7 +59,7 @@ function lineHtml(piece, line, index, lang, manuals, cap) {
     <div class="who">${esc(line.speaker || "")}</div>
     <p class="src ${cap === "off" ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "" })}</p>
     <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
-    ${cap === "off" ? "" : `<div class="marks">${links.map((link, mark) => `<button type="button" class="mark" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
+    ${cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
       <button type="button" data-act="play-line" data-i="${index}">这句</button>
       <button type="button" data-act="missed" data-i="${index}">没听清</button>
