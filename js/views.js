@@ -1,4 +1,5 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
+import { wordbookById, wordbooks } from "../content/wordbooks.js";
 import { dayScene, scene, xiaoyuan } from "./art.js";
 import { bar, page, playerHtml, rememberLinks, steps } from "./bits.js";
 import { t } from "./i18n.js";
@@ -20,6 +21,7 @@ export function render(route) {
   if (name === "story") return storyPage();
   if (name === "hangul") return hangul();
   if (name === "diary") return diary(a, b);
+  if (name === "wordbook") return a ? wordbookDetail(a) : wordbookList();
   if (name === "vocab") return vocab();
   if (name === "review") return review();
   if (name === "shop") return shop();
@@ -73,7 +75,7 @@ function home() {
     <h1 class="title">${ko ? "早上好，小源" : "今天想听点什么？"}</h1>
     <p class="sub">${ko ? "跟着小源在澄桥生活 90 天，每天学会一句能用的话。" : "从你感兴趣的内容出发，听懂一句，再把它练会。"}</p></div><div class="greet-avatar">${xiaoyuan(face)}</div></header>
     ${ko ? mapCells() : ""}
-    <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary" href="${href}">${action}</a></div><div class="hero-art">${scene(ko ? "diary" : "cup", dayNo)}</div></section>
+    <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary hero-cta" href="${href}">${action}</a></div><div class="hero-art">${scene(ko ? "diary" : "cup", dayNo)}</div></section>
     <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/7 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
     ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="modules">${catalog.lessons.map((item, index) => `<a class="card module" href="#/listen/${item.id}/0">${artCopy("cup", index, item.title, `${item.cefr} · ${item.theme} · 约 ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
@@ -124,8 +126,8 @@ function study() {
   const ko = lang() === "ko";
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
   const items = ko
-    ? [["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "前 7 天六步，后面先锁着", `${doneDays}/7 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"]]
-    : [["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["cup", "LS100 练习", "#/library", "预习、盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"]];
+    ? [["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "前 7 天六步，后面先锁着", `${doneDays}/7 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级", "300 词 × 2 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"]]
+    : [["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["cup", "LS100 练习", "#/library", "预习、盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "按词书背"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
 }
 
@@ -251,7 +253,24 @@ function diaryMap() {
 
 function vocab() {
   const list = words();
-  return page(lang() === "ko" ? "韩语" : "英语", "生词本", `<div class="page-hero">${scene("vocab")}<p>把课文里想记住的词收在这里。到期了，就去复习。</p></div><div class="bar"><input id="word-search" placeholder="搜索" data-act="filter-words"><button type="button" data-act="print-vocab">导出 PDF</button><span id="pdf-status" class="sub"></span><a class="secondary" href="#/review">复习到期的</a></div><div class="cards" id="word-list">${list.length ? list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(word.sourceLesson || "")} · ${word.due <= dayKey() ? "今天到期" : `下次 ${esc(word.due)}`}</small></article>`).join("") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好 ✦ 到期了，就来复习。")}</div><h2>句子</h2>${sentencesHtml()}`);
+  return page(lang() === "ko" ? "韩语" : "英语", "生词本", `<div class="page-hero">${scene("vocab")}<p>把课文里想记住的词收在这里。到期了，就去复习。</p></div><div class="bar vocab-bar"><input id="word-search" class="pill-input" placeholder="🔍 搜索生词…" data-act="filter-words"><button type="button" class="secondary" data-act="print-vocab">导出 PDF</button><span id="pdf-status" class="sub"></span><a class="secondary" href="#/review">复习到期的</a></div><div class="cards" id="word-list">${list.length ? list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(word.sourceLesson || "")} · ${word.due <= dayKey() ? "今天到期" : `下次 ${esc(word.due)}`}</small></article>`).join("") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好 ✦ 到期了，就来复习。")}</div><h2>句子</h2>${sentencesHtml()}`);
+}
+
+function wordbookList() {
+  const ko = lang() === "ko";
+  const books = wordbooks.filter((book) => book.lang === lang());
+  return page(ko ? "한국어" : "ENGLISH", "单词本", `<div class="page-hero">${scene("wordbook")}<p>按考试和词频挑的词书，点一个词可以看详细解释、听发音，喜欢就收进我的生词本。全部免费，不限量。</p></div><div class="modules">${books.map((book) => `<a class="card module" href="#/wordbook/${book.id}">${artCopy("wordbook", 0, book.title, book.desc, `${book.words.length} 个词`)}</a>`).join("")}</div>`);
+}
+
+function wordbookCard(word, langName) {
+  const saved = hasWord(langName, word.word);
+  return `<article class="card wordbook-card" data-text="${esc(`${word.word} ${word.zh}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${langName}" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}"><b>${esc(word.word)}</b></button>${word.ipa || word.rom ? `<small>${esc(word.ipa || word.rom)}${word.pos ? ` · ${esc(word.pos)}` : ""}</small>` : word.pos ? `<small>${esc(word.pos)}</small>` : ""}<p>${esc(word.zh)}</p>${word.example ? `<small>“${esc(word.example)}”${word.exampleZh ? ` · ${esc(word.exampleZh)}` : ""}</small>` : ""}<button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="${langName}" data-meaning="${esc(word.zh)}">${saved ? "已收藏 · 移除" : "＋ 收入生词本"}</button></article>`;
+}
+
+function wordbookDetail(id) {
+  const book = wordbookById(id);
+  if (!book || book.lang !== lang()) return page("单词本", "没有这本词书", `<a href="#/wordbook">回单词本</a>`);
+  return page(book.lang === "ko" ? "한국어" : "ENGLISH", book.title, `<p class="page-desc">${esc(book.desc)}</p><p class="sub">来源：${esc(book.source)}</p><div class="bar vocab-bar"><input id="word-search" class="pill-input" placeholder="🔍 搜单词或中文意思…" data-act="filter-words"></div><div class="cards" id="word-list">${book.words.map((word) => wordbookCard(word, book.lang)).join("")}</div>`);
 }
 
 function sentencesHtml() {
@@ -357,7 +376,7 @@ function listen(id, query) {
   const level = piece.lang === "ko" ? (piece.level || "TOPIK") : `${piece.cefr || "未分级"} · ${piece.minutes || "?"} 分钟`;
   const face = ui.cheer?.mood || "think";
   const feedback = takeCheer();
-  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">${esc(level)}</p><h1>${esc(piece.title)}</h1>${bare ? `<p class="pill">今天这一遍不看字幕</p>` : ""}<p>四步都点完成才算这段结束。可以先跳去后面，跳过的那一步不会被算成完成。</p></div></div>${feedback}${steps(EN_STEPS, step, done, `#/listen/${id}`)}${listenStep(piece, step, lines, hide, prog)}<aside class="card">${bar(done.size, 4)}<p>盲听重播 ${prog.replays || 0} 次</p><a href="#/source/${id}">资料页</a></aside>`;
+  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">${esc(level)}</p><h1>${esc(piece.title)}</h1>${bare ? `<p class="pill">今天这一遍不看字幕</p>` : ""}<p>四步都点完成才算这段结束。可以先跳去后面，跳过的那一步不会被算成完成。</p></div></div>${feedback}${steps(EN_STEPS, step, done, `#/listen/${id}`)}${listenStep(piece, step, lines, hide, prog)}<aside class="card">${bar(done.size, 4)}<p>盲听重播 ${prog.replays || 0} 次</p><a class="chip-link" href="#/source/${id}">📄 资料页</a></aside>`;
 }
 
 function locationStep() {
@@ -372,7 +391,7 @@ function listenStep(piece, step, lines, hide, prog) {
   if (step === 1) return `${playerHtml({ id: piece.id, lines, lang: langName, hideText: true, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind })}<button type="button" data-act="replay" data-id="${esc(piece.id)}">再听一次</button>${gistHtml(piece)}<button type="button" class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="1">这一步完成</button>`;
   if (step === 2) return `${playerHtml({ id: piece.id, lines, lang: langName, manuals: piece.manuals || [], hideText: hide, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind })}<button type="button" class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="2">逐句听完了</button>`;
   const keyIdx = (piece.keyLines || [0]).filter((index) => lines[index]);
-  return `${keyIdx.map((index) => { const line = lines[index]; const links = annotate(line.text || "", langName, piece.manuals || []); rememberLinks(`${piece.id}:${index}`, links); return `<article class="card"><p>${esc(line.text)}</p>${links.length ? `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece.id)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>` : ""}<button type="button" data-act="shadow-start" data-text="${esc(line.text)}" data-lang="${langName}" data-piece="${esc(piece.id)}">跟读</button></article>`; }).join("")}<div id="shadow-box">${ui.shadow.html || ""}</div><p class="muted">${langName === "ko" ? "注意连音、收音，以及敬语还是半语。" : "注意连读、弱读和重音。落后大约半拍再开口。"}</p><div class="bar"><button type="button" data-act="shadow-mode" data-mode="slow">放慢</button><button type="button" data-act="shadow-mode" data-mode="short">缩短</button><button type="button" data-act="shadow-mode" data-mode="repeat">先听完再跟</button><button type="button" data-act="shadow-mode" data-mode="rhythm">先抓节奏</button></div><button type="button" class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="3">跟读完成</button>`;
+  return `${keyIdx.map((index) => { const line = lines[index]; const links = annotate(line.text || "", langName, piece.manuals || []); rememberLinks(`${piece.id}:${index}`, links); return `<article class="card"><p>${esc(line.text)}</p>${links.length ? `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece.id)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>` : ""}<button type="button" data-act="shadow-start" data-text="${esc(line.text)}" data-lang="${langName}" data-piece="${esc(piece.id)}">跟读</button></article>`; }).join("")}<div id="shadow-box">${ui.shadow.html || ""}</div><p class="muted shadow-tip">✦ ${langName === "ko" ? "注意连音、收音，以及敬语还是半语。" : "注意连读、弱读和重音。落后大约半拍再开口。"}</p><div class="bar"><button type="button" data-act="shadow-mode" data-mode="slow">放慢</button><button type="button" data-act="shadow-mode" data-mode="short">缩短</button><button type="button" data-act="shadow-mode" data-mode="repeat">先听完再跟</button><button type="button" data-act="shadow-mode" data-mode="rhythm">先抓节奏</button></div><button type="button" class="primary" data-act="ls-done" data-id="${esc(piece.id)}" data-step="3">跟读完成</button>`;
 }
 
 function gistHtml(piece) {
@@ -401,10 +420,12 @@ function importer() {
           <p class="sub">本地文件都留在这台设备上，不会上传到别处。</p>
           <label class="dropzone" id="import-dropzone" for="media-file"><span class="dropzone-icon">🎧</span><b>把音频或视频拖到这里，或点一下选择文件</b><small id="dropzone-hint">MP3 / WAV / AAC / M4A 可自动转写（2.5 MB 以内）· 视频可播放</small><input id="media-file" type="file" accept="audio/*,video/*"></label>
           <label class="field-label" for="text-file">文本、字幕或 EPUB</label>
-          <input id="text-file" type="file" accept=".txt,.srt,.vtt,.epub,text/plain">
+          <label class="file-pill" for="text-file">📄 选择文件<input id="text-file" type="file" accept=".txt,.srt,.vtt,.epub,text/plain" data-act="file-picked" data-name="text-file-name"></label>
+          <span class="file-name" id="text-file-name">还没有选文件 ✦</span>
           <small class="field-hint">TXT / SRT / VTT / EPUB，EPUB 会自动抽出章节文字。</small>
           <label class="field-label" for="image-file">图片</label>
-          <input id="image-file" type="file" accept="image/*">
+          <label class="file-pill" for="image-file">🖼️ 选择图片<input id="image-file" type="file" accept="image/*" data-act="file-picked" data-name="image-file-name"></label>
+          <span class="file-name" id="image-file-name">还没有选图片 ✦</span>
           <small class="field-hint">图片先存在这台设备上。</small>
           <p class="field-hint">百度网盘文件：先把文件下载到这台设备，再从上面上传。网盘直连尚未连接。</p>
           <label class="field-label" for="import-text">直接粘贴文字稿</label>
