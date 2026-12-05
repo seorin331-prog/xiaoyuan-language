@@ -195,10 +195,11 @@ export function detectSpeech(text) {
 }
 
 export function localExplain(line, lang) {
-  const chunks = line.chunks?.length ? line.chunks : fallbackChunks(line.text, lang);
+  // No curated chunks? Show none — never fabricate 3-word slices labelled "一个意群".
+  const chunks = line.chunks || [];
   return {
     translation: line.zh || "这句还没有译注。",
-    structure: line.structure || (lang === "ko" ? "先听主语和句尾，句尾决定语气。" : "Listen for who does what, then the extra detail."),
+    structure: line.structure || (lang === "ko" ? "先听主语和句尾，句尾决定语气。" : "先找谁做了什么，再看补充的细节。"),
     chunks,
     expression: line.expression || "把这一句放回上下句里听，它是在请求、确认，还是在回应。",
     speech: lang === "ko" ? (line.speech || detectSpeech(line.text)) : null,
@@ -215,10 +216,3 @@ export function highlightStory(text, words) {
   return out;
 }
 
-function fallbackChunks(text, lang) {
-  const parts = String(text || "").split(/\s+/).filter(Boolean);
-  const size = lang === "ko" ? 2 : 3;
-  const chunks = [];
-  for (let i = 0; i < parts.length; i += size) chunks.push({ text: parts.slice(i, i + size).join(" "), note: "一个意群" });
-  return chunks.length ? chunks : [{ text: text || "", note: "整句" }];
-}
