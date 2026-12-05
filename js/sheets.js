@@ -130,11 +130,11 @@ export async function openExplain(line, lang) {
   openSheet(`<header class="sheet-head"><h2>这句话</h2></header>
     <p class="src">${esc(line.text)}</p><p>${esc(line.zh || "")}</p>
     <p><b>结构：</b>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么，再看补充的细节。"))}</p>
-    ${(line.chunks || []).length ? `<h3>意群</h3><ul>${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? ` — ${esc(chunk.note)}` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让 AI 再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
+    ${(line.chunks || []).length ? `<h3>意群</h3><ul>${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? ` — ${esc(chunk.note)}` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让小源再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
     <p>${esc(line.expression || "")}</p>
     ${speech ? `<p>语气：${esc(speech.level)} · 对象：${esc(speech.to)}。${esc(speech.note)}</p><p><a href="#/owl?text=${encodeURIComponent(line.text)}">送到猫头鹰解词屋</a></p>` : ""}
     <div id="explain-more"></div>
-    <button type="button" class="secondary" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">让 AI 再讲细一点</button>`);
+    <button type="button" class="secondary" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">让小源再讲细一点</button>`);
 }
 
 // Render an AI explanation as clean sections. The prompt asks for
