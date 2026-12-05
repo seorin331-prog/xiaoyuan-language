@@ -153,8 +153,6 @@ async function run(act, el) {
   if (act === "export-srt") return exportLines("srt");
   if (act === "export-txt") return exportLines("txt");
   if (act === "ls-done") return finishLs(el.dataset.id, Number(el.dataset.step));
-  if (act === "replay") return replay(el.dataset.id);
-  if (act === "gist") return gist(el);
   if (act === "save-import") return saveImport();
   if (act === "fetch-article") return fetchArticle();
   if (act === "article-listen") return createArticleImport(true);
@@ -714,7 +712,7 @@ function currentPiece() {
   if (parts[0] === "diary") {
     const day = catalog.diary[Number(parts[1]) - 1];
     if (!day) return null;
-    return { id: `day-${day.day}`, title: day.title, lang: "ko", lines: state.edits[`day-${day.day}`] || day.lines, gist: [] };
+    return { id: `day-${day.day}`, title: day.title, lang: "ko", lines: state.edits[`day-${day.day}`] || day.lines };
   }
   return null;
 }
@@ -960,7 +958,6 @@ function exportLines(kind) {
 
 function finishLs(id, step) {
   const prog = lessonProgress(id);
-  if (step === 1 && !prog.gistOk) return toast("先回答大意题。答错可以再听，这一步先不算完成。");
   if (step === 3 && !prog.expressed) return toast("先跟读一句。麦克风被拒绝时，可以把句子打出来对照。");
   markStep(prog.steps, step);
   ui.mood = "cheer";
@@ -979,30 +976,6 @@ function finishLs(id, step) {
   save();
   if (step < 3) location.hash = `#/listen/${id}/${step + 1}`;
   else render();
-}
-
-async function replay(id) {
-  const prog = lessonProgress(id);
-  prog.replays = (prog.replays || 0) + 1;
-  save();
-  await playAll();
-  render();
-}
-
-function gist(el) {
-  const piece = loadPiece(el.dataset.id);
-  const question = piece?.gist?.[Number(el.dataset.q)];
-  const slot = document.getElementById(`gist-${el.dataset.q}`);
-  if (!question || !slot) return;
-  const ok = el.dataset.choice === question.answer;
-  slot.textContent = ok ? "听懂了这一问。" : "再听一遍，先别看字。";
-  const prog = lessonProgress(el.dataset.id);
-  prog.gistPicks = prog.gistPicks || {};
-  prog.gistPicks[el.dataset.q] = ok;
-  state.stats.blindTotal += 1;
-  if (ok) state.stats.blindCorrect += 1;
-  prog.gistOk = (piece.gist || []).every((_, index) => prog.gistPicks[index]);
-  save();
 }
 
 // 文章库: paste an article URL, fetch its text through /api/article-text,
@@ -1051,7 +1024,6 @@ async function createArticleImport(navigate) {
     cefr: "",
     topic: "文章",
     words: [],
-    gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }],
   });
   save();
   ui.articlePreview = null;
@@ -1104,7 +1076,7 @@ async function saveImport() {
       const id = uid("import");
       let reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
       if (result.failed > 0) reason += `中文翻译补了 ${result.translated}/${result.total} 句，剩下的可以在精听页点“补中文翻译”。`;
-      state.imports.unshift({ id, title: `YouTube · ${data.videoId} · ${langName}`, lang: langCode, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
+      state.imports.unshift({ id, title: `YouTube · ${data.videoId} · ${langName}`, lang: langCode, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [] });
       created.push({ id, lang: langCode });
     }
     save();
@@ -1158,7 +1130,7 @@ async function saveImport() {
   } else if (lines.length && !media) {
     reason = "字幕已保存。同时上传音频后，精听会播放你的文件。";
   }
-  state.imports.unshift({ id, title, lang: state.activeLang, status: itemStatus, reason, lines, mediaKey, mediaKind, cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
+  state.imports.unshift({ id, title, lang: state.activeLang, status: itemStatus, reason, lines, mediaKey, mediaKind, cefr: "", topic: "导入", words: [] });
   save();
   if (status) status.textContent = reason;
   toast(reason);
@@ -1214,7 +1186,7 @@ async function generatePractice() {
     const lines = answer.split(/\n+/).map((row) => row.split("|").map((part) => part.trim())).filter((parts) => parts[1]).map(([speaker, text, zh]) => ({ speaker, text, zh: zh || "" }));
     if (lines.length < 4) throw new Error("生成的句子太少，请再试一次。");
     const id = uid("ai");
-    state.imports.unshift({ id, title: `${scene} · ${level}`, lang: state.activeLang, status: "ready", reason: "AI 生成的原创练习", lines, cefr: state.activeLang === "en" ? level : "", level: state.activeLang === "ko" ? level : "", topic, theme: "generated", words: [], minutes: 3, gist: [{ q: "场景是什么？", choices: [scene, "无关的新闻", "一首歌", "一份菜单广告"], answer: scene }] });
+    state.imports.unshift({ id, title: `${scene} · ${level}`, lang: state.activeLang, status: "ready", reason: "AI 生成的原创练习", lines, cefr: state.activeLang === "en" ? level : "", level: state.activeLang === "ko" ? level : "", topic, theme: "generated", words: [], minutes: 3 });
     save();
     location.hash = `#/source/${id}`;
   } catch (error) {
