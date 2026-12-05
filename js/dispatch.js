@@ -664,7 +664,10 @@ async function playIndex(index) {
     await media.play();
     return;
   }
-  await loopSpeak(line.text, piece.lang, ui.rate, () => ui.loop);
+  // loopSpeak only plays while ui.loop is on (it defaults to off), so a
+  // single tap must read the line once instead of looping zero times.
+  if (ui.loop) await loopSpeak(line.text, piece.lang, ui.rate, () => ui.loop);
+  else await speak(line.text, piece.lang, ui.rate);
 }
 
 function highlight(index) {
