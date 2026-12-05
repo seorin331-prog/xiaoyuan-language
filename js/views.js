@@ -388,10 +388,10 @@ function importer() {
           <h3>🔗 链接导入</h3>
           <p class="sub">单条内容可以直接学；频道、播客和播放列表可以长期订阅。</p>
           <div class="platform-chips">${chips}</div>
-          <p class="sub">YouTube 有字幕的视频可以直接抓字幕转写；其他平台还没有单独的数据接口，现在还抓不到内容。先把链接存为订阅，等连上再学；想马上学，就用右边的本地文件或下面的自己定制。</p>
+          <p class="sub">YouTube 有字幕的视频可以直接抓英语和韩语字幕转写，一个视频可能只有其中一种；其他平台还没有单独的数据接口，现在还抓不到内容。先把链接存为订阅，等连上再学；想马上学，就用右边的本地文件或下面的自己定制。</p>
           <label class="field-label" for="import-url">粘贴链接</label>
           <input id="import-url" placeholder="YouTube / Apple Podcasts / RSS / Bilibili / 抖音 / 小红书">
-          <small class="field-hint">粘贴 YouTube 链接，点下面的按钮就会试着抓它的英语或韩语字幕来转写；没有字幕的视频抓不到。其他平台的链接只会存为订阅。想转写自己的音频，请上传音频（MP3 / WAV / AAC / M4A，2.5 MB 以内）再点“转写”。</small>
+          <small class="field-hint">粘贴 YouTube 链接，点下面的按钮会同时试着抓它的英语和韩语字幕来转写，一个视频可能只有其中一种字幕；两种都有的话会各建一个精听材料。没有字幕的视频抓不到。其他平台的链接只会存为订阅。想转写自己的音频，请上传音频（MP3 / WAV / AAC / M4A，2.5 MB 以内）再点“转写”。</small>
           <div class="bar"><button type="button" class="primary" data-act="save-import">抓字幕并学习</button></div>
           <h4>订阅</h4>${state.subscriptions.map((item) => `<article class="import-sub"><b>${esc(item.title)}</b><p>${item.provider ? esc(item.provider) + " · " : ""}${item.status === "not_connected" ? "尚未连接" : item.status === "ready" ? "可直接学习" : item.status === "captions" ? "可试抓字幕" : esc(item.status)} · ${esc(item.reason || "")}</p></article>`).join("") || "<p class='muted'>还没有订阅。</p>"}
         </section>
