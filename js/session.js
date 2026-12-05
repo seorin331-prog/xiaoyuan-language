@@ -6,6 +6,8 @@ export const ui = {
   piece: "",
   missedLine: -1,
   notice: "",
+  mood: "happy",
+  cheer: null,
   quiz: { i: 0, correct: 0, done: false, rate: 0 },
   review: 0,
   flipped: false,

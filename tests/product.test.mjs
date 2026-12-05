@@ -7,6 +7,7 @@ import { annotate, decompose, linkComplete } from "../js/phonetics.js";
 import { dayUnlocked, lessonDone, recommendLesson, scheduleWord, streakFrom, weekCount } from "../js/progress.js";
 import { assessTtsQuota, publicError } from "../api/tts-quota.js";
 import { isTtsLatched, latchTts } from "../js/tts-guard.js";
+import { scene, xiaoyuan } from "../js/art.js";
 import { englishGloss, relatedPhrases } from "../js/en-gloss.js";
 import { highlightStory, parseTranscript, scoreUtterance } from "../js/util.js";
 import { safeMessages } from "../api/ai.js";
@@ -112,6 +113,15 @@ test("review intervals and lesson gates", () => {
   assert.equal(lessonDone({ steps: [0, 1, 2, 3] }), true);
   const lesson = recommendLesson(catalog.lessons, { [catalog.lessons[0].id]: { steps: [0, 1, 2, 3] } });
   assert.notEqual(lesson.cefr, "A1");
+});
+
+test("xiaoyuan has four original expressions and scene art", () => {
+  for (const [id, label] of [["happy", "开心"], ["think", "思考"], ["cheer", "加油"], ["celebrate", "完成庆祝"]]) {
+    const svg = xiaoyuan(id);
+    assert.match(svg, new RegExp(label));
+    assert.match(svg, /<svg/);
+  }
+  for (const kind of ["cafe", "radio", "hangul", "vocab"]) assert.match(scene(kind), /<svg/);
 });
 
 test("tts quota stops before another call and the client latches", () => {
