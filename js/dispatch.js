@@ -78,7 +78,7 @@ async function run(act, el) {
     return openWord(el.dataset.word, wordLang, sentence, el.dataset.zh || "");
   }
   if (act === "say" || act === "preview-voice") return playSay(act === "preview-voice" ? previewButton(el) : el);
-  if (act === "play-audio") return playAudioUrl(el.dataset.url);
+  if (act === "play-audio") return playAudioUrl(el.dataset.url, el.dataset.text || "", el.dataset.lang || state.activeLang);
   if (act === "save-word") return saveFromSheet(el);
   if (act === "ai-explain") return fillExplain(el.dataset.text, el.dataset.zh, el.dataset.lang);
   if (act === "link") return openLink(linksFor(el.dataset.piece, el.dataset.line)[Number(el.dataset.n)]);
@@ -519,7 +519,7 @@ async function sayWord(el) {
   if (lang === "en") {
     try {
       const dict = await fetchEnglishDictionary(text);
-      if (dict?.audio) return playAudioUrl(dict.audio);
+      if (dict?.audio) return playAudioUrl(dict.audio, text, lang);
     } catch { /* fall through to TTS */ }
   }
   return speak(text, lang, ui.rate);
