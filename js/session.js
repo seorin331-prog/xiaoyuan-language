@@ -19,5 +19,10 @@ export const ui = {
   shadow: { html: "", attempts: 0, hard: [], text: "" },
   hangulTab: "read",
   vocabIndex: 0,
+  // Flip-card learn session: { bookId, lang, items, i, flipped, round, grades, done, total }
+  learn: null,
+  // Test-first review session: { items, i, retry, done, total, correct, wrong }
+  // item: { id, word, lang, meaning, example, kind, choices, picked, correct, graded }
+  reviewSession: null,
   story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "" },
 };
