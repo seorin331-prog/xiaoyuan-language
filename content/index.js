@@ -2,6 +2,7 @@ import { vowels, consonants, batchim, blends, spellingQuiz, passRate } from "./h
 import { diary } from "./diary.js";
 import { lessons, dramas, podcasts, radios } from "./english.js";
 import { scenes, laterDays, grammarExtras, extraPack, readings, examBank } from "./more.js";
+import { wordbooks } from "./wordbooks.js";
 
 const dayTitles = [null, ...diary.map((day) => day.title), ...laterDays];
 
@@ -24,6 +25,7 @@ export const catalog = {
   podcasts,
   radios,
   scenes,
+  wordbooks,
   readings,
   examBank,
   packs,
