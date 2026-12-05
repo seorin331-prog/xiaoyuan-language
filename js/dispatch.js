@@ -9,6 +9,7 @@ import { ui } from "./session.js";
 import { closeSheet, fillExplain, openExplain, openLink, openWord, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, importData, lessonProgress, markStep, removeDevice, save, scheduleBare, setPrimary, state } from "./store.js";
+import { storyPrompt } from "./story.js";
 import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
 
 let render = () => {};
@@ -95,6 +96,14 @@ async function run(act, el) {
   if (act === "toggle-collection") return toggleCollection(el);
   if (act === "subscribe") return subscribe(el.dataset.id);
   if (act === "filter-words") return filterWords(el.value);
+  if (act === "generate-story") return generateStory();
+  if (act === "read-story") return readStory();
+  if (act === "flip-vocab") { ui.flipped = !ui.flipped; return render(); }
+  if (act === "vocab-move") {
+    ui.vocabIndex = Math.max(0, ui.vocabIndex + Number(el.dataset.dir || 1));
+    ui.flipped = false;
+    return render();
+  }
   if (act === "save-hard") {
     for (const word of ui.shadow.hard) addWord({ word, lang: el.dataset.lang || state.activeLang, sourceLesson: "跟读", meaning: findWord(word)?.zh || "" });
     if (el.dataset.day) {
@@ -106,7 +115,37 @@ async function run(act, el) {
   }
 }
 
+async function generateStory() {
+  const lang = document.getElementById("storyLang")?.value || state.activeLang;
+  const type = document.getElementById("storyType")?.value || "日常故事";
+  const level = document.getElementById("storyLevel")?.value || (lang === "ko" ? "TOPIK 1" : "A1 入门");
+  const words = (document.getElementById("storyWords")?.value || "").split(/[,，、\s]+/).map((word) => word.trim()).filter(Boolean);
+  if (!words.length) return toast("先输入或从生词本带入想练习的词汇");
+  ui.story = { text: "", words, lang, type, level, status: "正在按所选等级生成原创文章…" };
+  render();
+  try {
+    ui.story.text = await askAI(storyPrompt(lang, type, level, words), 1100);
+    ui.story.status = `生成完成 · 已按 ${level} 控制难度，${words.length} 个目标词已高亮。`;
+  } catch (error) {
+    ui.story.status = `生成失败：${error.message}`;
+  }
+  render();
+}
+
+function readStory() {
+  if (!ui.story.text) return toast("先生成文章");
+  return speak(ui.story.text, ui.story.lang || state.activeLang, 0.9);
+}
+
 export function onChange(el) {
+  if (el?.dataset?.act === "story-lang") {
+    ui.story.lang = el.value;
+    ui.story.level = "";
+    ui.story.type = document.getElementById("storyType")?.value || ui.story.type;
+    ui.story.words = (document.getElementById("storyWords")?.value || "").split(/[,，、\s]+/).map((word) => word.trim()).filter(Boolean);
+    render();
+    return;
+  }
   if (el.dataset.act === "rate") { ui.rate = Number(el.value); setRate(ui.rate); return; }
   if (el.dataset.act === "cap") { ui.cap = el.value; render(); return; }
   if (el.dataset.act === "ui-lang") { state.settings.uiLang = el.value; save(); render(); return; }

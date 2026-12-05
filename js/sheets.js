@@ -12,7 +12,7 @@ export function closeSheet() {
 export function openSheet(html) {
   const root = document.getElementById("sheet");
   if (!root) return;
-  root.innerHTML = `<div class="sheet-bg"><section class="sheet" role="dialog">${html}</section></div>`;
+  root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog">${html}</div></div>`;
 }
 
 export function openQuota() {

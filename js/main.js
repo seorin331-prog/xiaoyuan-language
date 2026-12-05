@@ -1,11 +1,11 @@
 import { idbGet } from "./idb.js";
 import { setQuotaHandler } from "./audio.js";
 import { dispatch, onChange, setRenderer } from "./dispatch.js";
-import { t } from "./i18n.js";
 import { openQuota, closeSheet } from "./sheets.js";
 import { save, state } from "./store.js";
-import { esc } from "./util.js";
+import { dayKey, esc } from "./util.js";
 import { render } from "./views.js";
+import { streakFrom } from "./progress.js";
 
 const KO_ONLY = new Set(["hangul", "diary", "shop", "grammar", "owl", "cafe", "radio", "reading", "practice"]);
 const EN_ONLY = new Set(["library"]);
@@ -19,29 +19,65 @@ function route() {
   return { parts: path.split("/").filter(Boolean), query: new URLSearchParams(query) };
 }
 
-function draw() {
-  const view = document.getElementById("view");
-  try {
-    view.innerHTML = render(route());
-  } catch (error) {
-    view.innerHTML = `<h1>这一页没有打开</h1><p class="warn">${esc(error.message || "未知错误")}</p>`;
-  }
-  paintChrome();
-  hydrate();
-  const title = view.querySelector("h1");
-  if (title) title.tabIndex = -1;
+function crumb(name) {
+  return {
+    "": "今日首页",
+    study: "学习模块",
+    modules: "学习模块",
+    hangul: "韩语40音",
+    diary: "小源的韩语日记",
+    vocab: "我的生词本",
+    review: "间隔复习",
+    library: "英语听力内容库",
+    import: "导入资料",
+    listen: "学习播放器",
+    story: "词汇生成文章",
+    cafe: "AI口语练习",
+    drama: "剧集精听",
+    podcast: "播客精听",
+    passive: "熏听单",
+    shop: "词汇商店",
+    grammar: "语法库",
+    owl: "猫头鹰解词屋",
+    radio: "小源电台",
+    reading: "书店阅读 + TOPIK",
+    practice: "综合练习",
+    me: "我的",
+    stats: "学习进度",
+    source: "学习资料",
+  }[name] || "学习空间";
+}
+
+function ensureShell() {
+  if (document.querySelector(".app")) return;
+  document.getElementById("app").innerHTML = `<div class="app"><aside class="sidebar"><div class="brand"><span class="mark">源</span><div><b>小源语言</b><small>LANGUAGE, LITTLE BY LITTLE</small></div></div><div><div class="nav-label" id="nav-label"></div><nav class="nav" id="nav"></nav></div><div class="side-foot" id="side-foot"></div></aside><main class="main"><header class="topbar"><div class="crumb">学习空间　/　<span id="crumb"></span></div><div class="right"><div class="langswitch"><button type="button" data-set-lang="ko">한국어</button><button type="button" data-set-lang="en">English</button></div><button type="button" class="iconbtn" data-go="#/me" title="设置">🌱</button></div></header><div class="page" id="page"></div></main></div>`;
 }
 
 function paintChrome() {
-  const lang = state.settings.uiLang || "zh";
-  const items = [["", t("home", lang)], ["study", t("study", lang)], ["vocab", t("vocab", lang)], ["review", t("review", lang)], ["me", t("me", lang)]];
+  const ko = state.activeLang !== "en";
+  const items = ko
+    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["hangul", "가", "韩语40音"], ["vocab", "♡", "我的生词本"], ["review", "↻", "间隔复习"], ["study", "✦", "学习模块"]]
+    : [["", "⌂", "今日首页"], ["library", "◖", "听力内容库"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的词句"], ["review", "↻", "间隔复习"], ["study", "✦", "学习模块"]];
   const current = route().parts[0] || "";
-  const html = items.map(([id, label]) => `<a class="${current === id ? "on" : ""}" href="#/${id}"><span>${label}</span></a>`).join("");
-  document.getElementById("side").innerHTML = html;
-  document.getElementById("tab").innerHTML = html;
+  document.getElementById("nav-label").textContent = ko ? "韩语 · 小源的90天日记" : "英语 · 用真实内容精听";
+  document.getElementById("nav").innerHTML = items.map(([id, icon, label]) => `<button type="button" data-go="#/${id}" class="${current === id || (id === "study" && current === "modules") ? "active" : ""}"><span class="ico">${icon}</span><span class="label">${label}</span></button>`).join("");
   document.querySelectorAll("[data-set-lang]").forEach((button) => button.classList.toggle("on", button.dataset.setLang === state.activeLang));
-  const crumb = document.getElementById("crumb");
-  if (crumb) crumb.textContent = state.activeLang === "ko" ? "韩语" : "英语";
+  const dates = state.checkins.map((item) => item.date);
+  const week = dayKey(new Date(Date.now() - 6 * 86400000));
+  document.getElementById("side-foot").innerHTML = `🔥 连续学习 ${streakFrom(dates, dayKey())} 天<br>本周完成 ${dates.filter((date) => date >= week).length} / 7 天<br><button type="button" class="ghost" data-go="#/me">⚙ AI 与语音设置</button>`;
+  document.getElementById("crumb").textContent = crumb(current);
+}
+
+function draw() {
+  ensureShell();
+  paintChrome();
+  const page = document.getElementById("page");
+  try {
+    page.innerHTML = render(route());
+  } catch (error) {
+    page.innerHTML = `<h1 class="page-title">这一页没有打开</h1><p class="warn">${esc(error.message || "未知错误")}</p>`;
+  }
+  hydrate();
 }
 
 async function hydrate() {
@@ -65,9 +101,11 @@ function setLearningLang(next) {
 }
 
 document.body.addEventListener("click", (event) => {
-  if (event.target.classList?.contains("sheet-bg")) { closeSheet(); return; }
+  if (event.target.classList?.contains("modal-bg")) { closeSheet(); return; }
   const langButton = event.target.closest("[data-set-lang]");
   if (langButton) { setLearningLang(langButton.dataset.setLang); return; }
+  const go = event.target.closest("[data-go]");
+  if (go && !event.target.closest("[data-act]")) { location.hash = go.dataset.go; return; }
   const el = event.target.closest("[data-act]");
   if (!el) return;
   event.preventDefault();
@@ -91,7 +129,7 @@ draw();
 setInterval(() => {
   if (document.hidden) return;
   const name = route().parts[0] || "";
-  if (["diary", "listen", "hangul", "review", "practice", "cafe", "radio", "podcast", "drama", "grammar", "reading", "shop"].includes(name)) {
+  if (["diary", "listen", "hangul", "review", "practice", "cafe", "radio", "podcast", "drama", "grammar", "reading", "shop", "story"].includes(name)) {
     state.stats.studyMs += 15000;
     save();
   }
