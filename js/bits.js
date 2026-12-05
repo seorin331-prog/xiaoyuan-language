@@ -62,7 +62,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
 function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false) {
   const links = annotate(line.text || "", lang, manuals);
   rememberLinks(`${piece}:${index}`, links);
-  return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}">
+  return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="play-line" title="点一下就读这句">
     <div class="who">${esc(line.speaker || "")}</div>
     <p class="src ${cap === "off" ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "" })}</p>
     <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
