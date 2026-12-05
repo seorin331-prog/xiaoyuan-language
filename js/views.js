@@ -38,6 +38,7 @@ export function render(route) {
   if (name === "library") return library(route.query);
   if (name === "listen") return listen(a, route.query);
   if (name === "import") return importer();
+  if (name === "articles") return articles();
   if (name === "drama") return drama();
   if (name === "podcast") return podcast();
   if (name === "passive") return passive();
@@ -146,8 +147,8 @@ function study() {
   const ko = lang() === "ko";
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
   const items = ko
-    ? [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "前 7 天六步，后面先锁着", `${doneDays}/7 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"]]
-    : [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["cup", "LS100 练习", "#/library", "预习、盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
+    ? [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "前 7 天六步，后面先锁着", `${doneDays}/7 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
+    : [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "预习、盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
 }
 
@@ -536,10 +537,32 @@ function gistHtml(piece) {
   return (piece.gist || []).map((item, index) => `<article class="card"><p>${esc(item.q)}</p><div class="choices">${item.choices.map((choice) => `<button type="button" data-act="gist" data-id="${esc(piece.id)}" data-q="${index}" data-choice="${esc(choice)}">${esc(choice)}</button>`).join("")}</div><p id="gist-${index}"></p></article>`).join("");
 }
 
+const ARTICLE_SOURCES = [
+  { id: "voa", name: "VOA Learning English", url: "https://learningenglish.voanews.com/", desc: "美国之音慢速英语，新闻和故事都分了难度，适合从 Level 1 开始听。", note: "内容属于美国政府公有领域。" },
+  { id: "bbc", name: "BBC Learning English", url: "https://www.bbc.co.uk/learningenglish/", desc: "BBC 的 6 Minute English 和新闻回顾，每集六分钟，带文字稿。", note: "文字稿来自 BBC，学习时请保留出处。" },
+  { id: "ted", name: "TED", url: "https://www.ted.com/talks", desc: "TED 演讲大多带英文文字稿，话题广，适合进阶听力。", note: "TED 有时会拒绝服务器抓取，抓不到就直接打开原文看，或找同名 YouTube 视频抓字幕。" },
+  { id: "wikipedia", name: "维基百科", url: "https://www.wikipedia.org/", desc: "英文和韩文词条都有，感兴趣的话题直接读全文。", note: "文字采用 CC BY-SA 协议，学习时请保留出处。" },
+];
+
+function articles() {
+  const preview = ui.articlePreview;
+  return page(lang() === "ko" ? "한국어" : "ENGLISH", "文章库", `<div class="page-hero">${scene("library")}<p>先去原网站挑一篇你喜欢的文章，再把链接粘回来，小源帮你抓正文、翻中文，变成逐句精听。正文来自原网站，仅供自己学习。</p></div>
+    <div class="modules">${ARTICLE_SOURCES.map((source) => `<a class="card module" href="${source.url}" target="_blank" rel="noopener"><b>${esc(source.name)}</b><p>${esc(source.desc)}</p><small>${esc(source.note)}</small><span>打开网站自己挑 →</span></a>`).join("")}</div>
+    <section class="card import-card"><h3>🔗 粘贴文章链接抓正文</h3>
+    <p class="sub">支持 VOA Learning English、BBC Learning English、TED 和维基百科（英文、韩文）的文章链接。</p>
+    <label class="field-label" for="article-url">文章链接</label>
+    <input id="article-url" placeholder="粘贴你挑好的文章链接">
+    <div class="bar"><button type="button" class="primary" data-act="fetch-article">抓正文</button></div>
+    <p id="article-status" class="import-status"></p>
+    ${preview ? `<div class="article-preview"><h3>${esc(preview.title || "")}</h3><p class="sub">来自 ${esc(preview.provider || preview.source || "")} · <a href="${esc(preview.url || "")}" target="_blank" rel="noopener">看原文</a></p><p class="reading">${esc(String(preview.text || "").slice(0, 600))}${String(preview.text || "").length > 600 ? "……" : ""}</p><div class="bar"><button type="button" class="primary" data-act="article-listen">开始精听</button><button type="button" class="secondary" data-act="article-save">只收藏</button></div></div>` : ""}
+    </section>`);
+}
+
 function importer() {
   const ko = lang() === "ko";
   const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>${name === "YouTube" ? "有字幕可转写" : "尚未连接"}</em></span>`).join("");
   return page(ko ? "韩语转写" : "英语转写", "导入", `<div class="import-hero"><span class="import-face">${xiaoyuan("happy")}</span><div><p class="import-tagline">把你喜欢的内容拿来学，听起来才不累 ⛵</p><p class="sub">最重要的不是替你挑教材，而是让你把本来就关心的内容拿来学。内容有吸引力，才更容易反复听、反复练。</p><p class="import-flow"><span>导入之后</span><b>转录完成</b><i>→</i><b>看字幕和翻译</b><i>→</i><b>按句重听</b><i>→</i><b>拆成小段练习</b></p></div></div>
+    <p class="sub">想直接挑文章？去<a href="#/articles">文章库</a>：VOA、BBC、TED、维基百科，打开网站自己挑，粘链接就抓正文。</p>
     <form id="import-form">
       <div class="import-grid">
         <section class="card import-card">
