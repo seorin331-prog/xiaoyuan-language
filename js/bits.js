@@ -44,6 +44,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
         <option value="bi" ${cap === "bi" ? "selected" : ""}>双语</option>
       </select></label>
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
+      ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${media}
     <div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap, showLinks)).join("")}</div>
@@ -68,7 +69,6 @@ function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false) {
     ${!showLinks || cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
       <button type="button" data-act="play-line" data-i="${index}">这句</button>
-      <button type="button" data-act="missed" data-i="${index}">${ui.missedLine === index && ui.piece === piece ? "慢速重播中" : "没听清"}</button>
       ${cap === "off" ? "" : `<button type="button" data-act="explain" data-i="${index}">讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
     </div>
   </article>`;
