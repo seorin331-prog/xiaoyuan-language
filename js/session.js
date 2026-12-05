@@ -27,4 +27,8 @@ export const ui = {
   // item: { id, word, lang, meaning, example, kind, choices, picked, correct, graded }
   reviewSession: null,
   story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "" },
+  // Grammar library filters: { cat ("全部" or one of the 10 categories),
+  // level ("all" | "1-2" | "3-4" | "5-6"), sort ("cat" | "level" | "freq"),
+  // q (search text), open (id of the expanded entry, "" = none) }
+  grammar: { cat: "全部", level: "all", sort: "cat", q: "", open: "" },
 };
