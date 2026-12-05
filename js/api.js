@@ -90,6 +90,22 @@ export async function fetchYouTubeTranscript(url, lang) {
   return data;
 }
 
+export async function fetchArticleText(url) {
+  const value = String(url || "").trim();
+  if (!value) throw new Error("先粘贴一篇文章链接。");
+  let response;
+  try {
+    response = await fetch(apiUrl(`/api/article-text?url=${encodeURIComponent(value)}`));
+  } catch {
+    throw new Error("连接不上共享服务。请确认打开的是已部署的网站。");
+  }
+  let data = {};
+  try { data = await response.json(); } catch { data = {}; }
+  if (!response.ok) throw new Error(data.error || `抓正文失败（HTTP ${response.status}）。`);
+  if (!data.text || data.text.length < 50) throw new Error("这篇文章没有抓到正文。");
+  return data;
+}
+
 export function parseDictionaryEntry(data) {
   const entry = Array.isArray(data) ? data[0] : null;
   if (!entry || typeof entry !== "object") return null;
