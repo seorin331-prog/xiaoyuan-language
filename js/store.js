@@ -246,6 +246,16 @@ export function gradeWord(id, grade) {
   return null;
 }
 
+export function hasWord(lang, word) {
+  return (state.words[lang] || []).some((item) => item.word.toLowerCase() === String(word || "").toLowerCase());
+}
+
+export function removeWord(lang, word) {
+  const key = String(word || "").toLowerCase();
+  state.words[lang] = (state.words[lang] || []).filter((item) => item.word.toLowerCase() !== key);
+  save();
+}
+
 export function checkIn(source) {
   const date = dayKey();
   if (!state.checkins.some((item) => item.date === date)) state.checkins.push({ date, source, lang: state.activeLang });

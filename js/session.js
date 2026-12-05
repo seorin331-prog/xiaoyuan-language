@@ -4,6 +4,8 @@ export const ui = {
   loop: false,
   index: 0,
   piece: "",
+  missedLine: -1,
+  notice: "",
   quiz: { i: 0, correct: 0, done: false, rate: 0 },
   review: 0,
   flipped: false,

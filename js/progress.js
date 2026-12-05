@@ -19,6 +19,12 @@ export function nextDay(key, n = 1) {
   return `${date.getFullYear()}-${mm}-${dd}`;
 }
 
+export function weekCount(dates, today) {
+  let start = today;
+  for (let i = 0; i < 6; i++) start = prevDay(start);
+  return dates.filter((date) => date >= start && date <= today).length;
+}
+
 export function streakFrom(dates, today) {
   const set = new Set(dates);
   let count = 0;
