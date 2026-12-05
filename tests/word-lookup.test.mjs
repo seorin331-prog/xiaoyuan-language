@@ -67,6 +67,17 @@ test("structured word explanation tolerates half-width colons and missing fields
   assert.equal(parseWordExplanation("没有标签的段落").meaning, "");
 });
 
+test("structured word explanation parses English root, phrases and same-root words", () => {
+  const parsed = parseWordExplanation(`词性：动词\n音标：/əˈbændən/\n中文意思：放弃、抛弃\n词根：来自拉丁语 ab-（离开）+ bandon（控制），本义是“交出控制、放弃”。\n常用短语：give up on | 放弃；abandon oneself to | 沉溺于\n同根词：abandonment（名词）放弃、遗弃；abandoned（形容词）被遗弃的\n例句1：They had to abandon the project. | 他们不得不放弃这个项目。`);
+  assert.equal(parsed.root.slice(0, 4), "来自拉丁语");
+  assert.equal(parsed.phrases.length, 2);
+  assert.equal(parsed.phrases[0].text, "give up on");
+  assert.equal(parsed.phrases[0].zh, "放弃");
+  assert.equal(parsed.sameRoot.length, 2);
+  assert.match(parsed.sameRoot[0], /abandonment/);
+  assert.equal(parsed.examples.length, 1);
+});
+
 test("word explanation prompt asks for Chinese structure and uses the dictionary hint", () => {
   const prompt = wordExplanationPrompt({ word: "commitment", lang: "en", sentence: "It takes commitment.", zh: "这需要投入。", dict: parseDictionaryEntry(commitmentEntry) });
   assert.match(prompt, /commitment/);
@@ -76,6 +87,11 @@ test("word explanation prompt asks for Chinese structure and uses the dictionary
   const koPrompt = wordExplanationPrompt({ word: "학교", lang: "ko", sentence: "", zh: "", dict: null });
   assert.match(koPrompt, /罗马音/);
   assert.doesNotMatch(koPrompt, /音标/);
+  assert.match(prompt, /词根/);
+  assert.match(prompt, /常用短语/);
+  assert.match(prompt, /同根词/);
+  assert.doesNotMatch(koPrompt, /词根/);
+  assert.doesNotMatch(koPrompt, /常用短语/);
 });
 
 test("transcript language summary reports both, one, or none", () => {
