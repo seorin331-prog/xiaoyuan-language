@@ -379,7 +379,7 @@ function gistHtml(piece) {
 }
 
 function importer() {
-  return page(lang() === "ko" ? "韩语转写" : "英语转写", "导入", `<p>本地音频、视频、文本、图片和 EPUB 会留在这台设备上。YouTube、Apple Podcasts、RSS、Bilibili、抖音、小红书如果还没有接口，会标明尚未连接，不会假装已经抓到。</p>
+  return page(lang() === "ko" ? "韩语转写" : "英语转写", "导入", `<p>最小用法：上传一段音频，再上传 SRT 或 VTT 字幕，就会进入四步精听。播放的是你的文件，不会重新合成。本地文本、图片和 EPUB 仍留在这台设备上。还没有接口的链接会标明尚未连接。</p>
     <form class="card" id="import-form">
       <label>音频或视频<input id="media-file" type="file" accept="audio/*,video/*"></label>
       <label>文本、字幕或 EPUB<input id="text-file" type="file" accept=".txt,.srt,.vtt,.epub,text/plain"></label>

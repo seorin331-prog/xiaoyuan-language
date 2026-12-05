@@ -333,7 +333,7 @@ async function startShadow(el) {
       if (box) box.innerHTML = `<p>${result.phase === "rhythm" ? "先听节奏。准备好后再跟一次。" : "原句听完了。现在再跟一次。"}</p><button type="button" data-act="shadow-start" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">再跟一次</button>`;
       return;
     }
-    showShadowResult(el, result.text, result.said || "");
+    showShadowResult(el, result.text, result.said || "", result.seconds || 0);
   } catch (error) {
     if (box) box.innerHTML = `<p class="warn">${error.message}</p><textarea id="shadow-fallback"></textarea><button type="button" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button>`;
   }
@@ -343,8 +343,8 @@ function submitShadow(el) {
   showShadowResult(el, el.dataset.text, document.getElementById("shadow-fallback")?.value || "");
 }
 
-function showShadowResult(el, expected, said) {
-  const scored = renderScore(expected, said);
+function showShadowResult(el, expected, said, seconds = 0) {
+  const scored = renderScore(expected, said, seconds);
   ui.shadow.html = scored.html;
   ui.shadow.attempts += 1;
   ui.shadow.hard = scored.hard;
@@ -527,12 +527,63 @@ async function seekTo(percent) {
   await playIndex(index);
 }
 
+async function ensureImportedMedia(piece) {
+  const media = document.getElementById("media");
+  if (!piece?.mediaKey || !media) return null;
+  if (!media.src) {
+    try {
+      const blob = await idbGet(piece.mediaKey);
+      if (blob) media.src = URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
+  }
+  if (!media.src) return null;
+  if (media.readyState < 1) {
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      const timer = setTimeout(done, 4000);
+      media.addEventListener("loadedmetadata", () => { clearTimeout(timer); done(); }, { once: true });
+      media.addEventListener("error", () => { clearTimeout(timer); done(); }, { once: true });
+    });
+  }
+  cueImportedLines(piece, media.duration);
+  return media;
+}
+
+function cueImportedLines(piece, duration) {
+  const lines = piece.lines || [];
+  if (!lines.length || lines.some((line) => line.start != null) || !duration || !Number.isFinite(duration)) return;
+  const slice = duration / lines.length;
+  lines.forEach((line, index) => {
+    line.start = Number((index * slice).toFixed(3));
+    line.end = Number(((index + 1) * slice).toFixed(3));
+  });
+}
+
 async function playAll() {
   const piece = currentPiece();
   if (!piece) return;
   const pauseBtn = document.querySelector("#player [data-act=pause]");
   if (pauseBtn) pauseBtn.textContent = "暂停";
   highlight(0);
+  if (piece.mediaKey) {
+    const media = await ensureImportedMedia(piece);
+    if (!media) return toast("这段音频还没从这台设备读出来。");
+    media.playbackRate = ui.rate;
+    media.preservesPitch = true;
+    media.currentTime = 0;
+    media.ontimeupdate = () => {
+      const index = (piece.lines || []).findIndex((line, lineIndex) => {
+        const start = Number(line.start ?? 0);
+        const end = Number(line.end ?? piece.lines[lineIndex + 1]?.start ?? Infinity);
+        return media.currentTime >= start && media.currentTime < end;
+      });
+      if (index >= 0) highlight(index);
+    };
+    await media.play();
+    return;
+  }
   const media = document.getElementById("media");
   if (media?.src) { media.playbackRate = ui.rate; media.preservesPitch = true; media.currentTime = 0; await media.play(); return; }
   await speakSequence(piece.lines.map((line) => line.text), piece.lang, ui.rate, highlight);
@@ -546,6 +597,23 @@ async function playIndex(index) {
   ui.index = index;
   highlight(index);
   const line = piece.lines[index];
+  if (piece.mediaKey) {
+    const imported = await ensureImportedMedia(piece);
+    if (!imported) return toast("这段音频还没从这台设备读出来。");
+    const start = Number(piece.lines[index].start ?? 0);
+    const end = piece.lines[index].end;
+    imported.preservesPitch = true;
+    imported.playbackRate = ui.rate;
+    imported.currentTime = start;
+    imported.ontimeupdate = () => {
+      if (end && imported.currentTime >= Number(end)) {
+        if (ui.loop) imported.currentTime = start;
+        else imported.pause();
+      }
+    };
+    await imported.play();
+    return;
+  }
   const media = document.getElementById("media");
   if (media?.src && line.start != null) {
     media.preservesPitch = true;
@@ -738,10 +806,21 @@ async function saveImport() {
     reason = linked.reason;
     state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: linked.provider, status: linked.status, reason: linked.reason });
   }
-  state.imports.unshift({ id, title: media?.name || textFile?.name || image?.name || "粘贴的材料", lang: state.activeLang, status: itemStatus, reason, lines, mediaKey, mediaKind, cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
+  const title = media?.name || textFile?.name || image?.name || "粘贴的材料";
+  if (media && lines.length) {
+    itemStatus = "ready";
+    reason = "音频和字幕已保存在这台设备。接下来播放你的文件，不会重新合成。";
+  } else if (media && !lines.length) {
+    reason = "音频已保存。再贴上 SRT 或 VTT 字幕，才能逐句精听。";
+  } else if (lines.length && !media) {
+    reason = "字幕已保存。同时上传音频后，精听会播放你的文件。";
+  }
+  state.imports.unshift({ id, title, lang: state.activeLang, status: itemStatus, reason, lines, mediaKey, mediaKind, cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
   save();
   if (status) status.textContent = reason;
-  render();
+  toast(reason);
+  if (media && lines.length) location.hash = `#/listen/${id}/0`;
+  else render();
 }
 
 async function transcribe() {

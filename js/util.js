@@ -54,13 +54,13 @@ export function linkify(text, lang, extra = {}) {
 export function tokenize(text) {
   return String(text || "")
     .toLowerCase()
-    .replace(/[“”".,!?;:()[\]{}]/g, " ")
+    .replace(/[“”".,!?;:()[\]{}。！？…]/g, " ")
     .split(/\s+/)
     .map((w) => w.replace(/^['’\-]+|['’\-]+$/g, ""))
     .filter(Boolean);
 }
 
-export function scoreUtterance(expected, said) {
+export function scoreUtterance(expected, said, options = {}) {
   const ref = tokenize(expected);
   const hyp = tokenize(said);
   const n = ref.length;
@@ -97,7 +97,13 @@ export function scoreUtterance(expected, said) {
   const extra = words.filter((word) => word.status === "extra").length;
   const wrong = words.filter((word) => word.status === "wrong").length;
   const pronunciation = ref.length ? Math.round((correct / ref.length) * 100) : 0;
-  const fluency = Math.max(0, Math.min(100, pronunciation - extra * 8 - omitted * 4 - wrong * 6));
+  let fluency = Math.max(0, Math.min(100, pronunciation - extra * 8 - omitted * 4 - wrong * 6));
+  const seconds = Number(options.seconds);
+  if (seconds > 0 && ref.length) {
+    const ratio = seconds / (ref.length * 0.45);
+    const pace = ratio > 2.2 || ratio < 0.35 ? 15 : ratio > 1.6 || ratio < 0.55 ? 8 : 0;
+    fluency = Math.max(0, fluency - pace);
+  }
   return { words, correct, omitted, extra, wrong, pronunciation, fluency, said, expected };
 }
 

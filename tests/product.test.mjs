@@ -145,8 +145,13 @@ test("transcript and shadow scoring", () => {
   assert.match(englishGloss("good").zh, /好/);
   assert.equal(relatedPhrases("Good morning.", [{ word: "cup of", zh: "一杯", lang: "en" }], "Good").length, 0);
   assert.equal(relatedPhrases("A cup of tea, please.", [{ word: "cup of", zh: "一杯", lang: "en" }], "cup").length, 1);
-  const score = scoreUtterance("I want water", "I need water");
-  assert.ok(score.words.some((word) => word.status === "wrong"));
+  const score = scoreUtterance("I want water", "I need water please");
+  assert.deepEqual(score.words.map((word) => word.status), ["correct", "wrong", "correct", "extra"]);
+  assert.equal(score.pronunciation, 67);
+  assert.ok(score.fluency < score.pronunciation);
+  const missed = scoreUtterance("물 한 잔 주세요", "물 주세요");
+  assert.ok(missed.words.some((word) => word.status === "omitted"));
+  assert.ok(missed.words.some((word) => word.status === "correct"));
   assert.equal(safeMessages([{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,aaaa" } }] }]), true);
   assert.equal(safeMessages([{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.com/a.png" } }] }]), false);
 });
