@@ -5,7 +5,12 @@
 // datacenter IPs outright. Both cases are reported honestly as no_captions.
 // Fallback order: timedtext list/direct first, then the Innertube player API
 // (ANDROID client), which exposes the same caption tracks through a
-// different endpoint when timedtext is blocked for an IP.
+// different endpoint when timedtext is blocked for an IP, then public
+// Invidious instances — third-party YouTube front-ends running on
+// non-datacenter servers, which fetch the same caption tracks from their
+// own IPs. Invidious is free, needs no key and no signup; instances come
+// and go, so the live instance list is fetched per request with one
+// verified instance as a hardcoded fallback.
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 6;
@@ -16,6 +21,13 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const TIMEDTEXT_HOSTS = ["https://video.google.com/timedtext", "https://www.youtube.com/api/timedtext"];
 const INNERTUBE_URL = "https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
 const INNERTUBE_UA = "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip";
+const INVIDIOUS_LIST_URL = "https://api.invidious.io/instances.json";
+// Verified live 2026-12-06: serves /api/v1/captions for a real video
+// (dQw4w9WgXcQ, English auto-generated) from this VM. Other well-known
+// instances checked the same day were unusable server-side (yewtu.be and
+// inv.nadeko.net answer with browser-verification pages).
+const INVIDIOUS_FALLBACK_INSTANCES = ["https://yt.chocolatemoo53.com"];
+const INVIDIOUS_STEP_TIMEOUT_MS = 4000;
 
 export const config = { api: { bodyParser: { sizeLimit: "32kb" } } };
 
@@ -105,6 +117,57 @@ export function parseJson3Transcript(data) {
     cues.push({ start: (Number(event.tStartMs) || 0) / 1000, text });
   }
   return cues;
+}
+
+// Invidious captions list:
+// { captions: [{ label: "English (auto-generated)", languageCode: "en",
+//                 url: "/api/v1/captions/<id>?label=English+%28auto-generated%29" }] }
+export function parseInvidiousCaptions(data) {
+  const raw = data?.captions || [];
+  return raw
+    .filter((caption) => caption && caption.languageCode && caption.url)
+    .map((caption) => ({
+      lang_code: caption.languageCode,
+      kind: /auto-generated/i.test(caption.label || "") ? "asr" : "",
+      name: caption.label || "",
+      url: caption.url,
+    }));
+}
+
+function parseVttTimestamp(text) {
+  const match = String(text || "").match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})$/);
+  if (!match) return null;
+  const [, hours, minutes, seconds, millis] = match;
+  return (Number(hours || 0) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(millis) / 1000);
+}
+
+// WebVTT from Invidious: cue blocks separated by blank lines, timestamps
+// like "00:00:18.800 --> 00:00:21.790", inline word timings
+// "<00:00:19.039>" and "<c>...</c>" markup inside the text. Auto captions
+// are written for a rolling on-screen display, so each cue repeats the
+// tail of the previous one — a cue that is a strict prefix of the next cue
+// is dropped, keeping only the fullest version.
+export function parseVttTranscript(vtt) {
+  const cues = [];
+  for (const block of String(vtt || "").split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const timeIndex = lines.findIndex((line) => /-->\s*/.test(line));
+    if (timeIndex < 0) continue;
+    const start = parseVttTimestamp(lines[timeIndex].split(/\s*-->\s*/)[0]);
+    if (start === null) continue;
+    const text = decodeEntities(
+      lines.slice(timeIndex + 1).join(" ")
+        .replace(/<\d{1,2}:\d{2}:\d{2}[.,]\d{3}>/g, "")
+        .replace(/<\/?c[^>]*>/g, "")
+    );
+    if (!text || /^\[.*\]$/.test(text)) continue; // [Music] / [Applause] noise
+    cues.push({ start, text });
+  }
+  // Drop rolling duplicates: a cue that is a prefix of the next cue.
+  return cues.filter((cue, index) => {
+    const next = cues[index + 1];
+    return !(next && next.text.startsWith(cue.text));
+  });
 }
 
 // <transcript><text start="0.5" dur="2.1">Hello</text>...</transcript>
@@ -212,6 +275,67 @@ async function fetchInnertubeCaptions(videoId, lang) {
   return null;
 }
 
+async function fetchJson(url, timeoutMs) {
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    return res.json();
+  } catch { return null; }
+}
+
+// Live list of public Invidious instances (api.invidious.io), API-enabled
+// and up, best uptime first, at most 3. Falls back to the verified
+// hardcoded instance when the list cannot be fetched.
+async function getInvidiousInstances() {
+  try {
+    const data = await fetchJson(INVIDIOUS_LIST_URL, INVIDIOUS_STEP_TIMEOUT_MS);
+    if (Array.isArray(data)) {
+      const live = data
+        .filter(([, info]) => info?.api && info?.type === "https" && !(info?.monitor?.down))
+        .map(([, info]) => ({ uri: info.uri, uptime: info?.monitor?.uptime || 0 }))
+        .sort((a, b) => b.uptime - a.uptime)
+        .map((entry) => entry.uri)
+        .filter(Boolean)
+        .slice(0, 3);
+      if (live.length) return live;
+    }
+  } catch { /* use the hardcoded fallback below */ }
+  return INVIDIOUS_FALLBACK_INSTANCES;
+}
+
+// Invidious fallback: ask a public instance for the caption list, pick the
+// EN/KO track (manual first, then auto-generated), fetch its WebVTT.
+// The whole fallback gives up after ~10s so the endpoint stays responsive.
+async function fetchInvidiousCaptions(videoId, lang) {
+  const deadline = Date.now() + 10000;
+  const instances = await getInvidiousInstances();
+  for (const base of instances) {
+    if (Date.now() >= deadline) return null;
+    const remaining = deadline - Date.now();
+    const list = await fetchJson(
+      `${base.replace(/\/$/, "")}/api/v1/captions/${videoId}`,
+      Math.min(INVIDIOUS_STEP_TIMEOUT_MS, remaining),
+    );
+    if (!list) continue;
+    const track = pickTrack(parseInvidiousCaptions(list), lang);
+    if (!track) return null; // instance answered: this video has no EN/KO track
+    const vttUrl = track.url.startsWith("http") ? track.url : `${base.replace(/\/$/, "")}${track.url}`;
+    try {
+      const res = await fetch(vttUrl, {
+        headers: { "User-Agent": UA, Accept: "text/vtt,*/*" },
+        signal: AbortSignal.timeout(Math.min(INVIDIOUS_STEP_TIMEOUT_MS, deadline - Date.now())),
+      });
+      if (!res.ok) continue;
+      const cues = parseVttTranscript(await res.text());
+      if (cues.length) return { cues, track };
+    } catch { /* try the next instance */ }
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
   const origin = req.headers.origin || "";
   const allowed = allowedOrigins();
@@ -267,6 +391,10 @@ export default async function handler(req, res) {
     // 3) timedtext is blocked from some datacenter IPs entirely — try the
     // Innertube player API, which serves the same caption tracks.
     if (!fetched) fetched = await fetchInnertubeCaptions(videoId, lang);
+
+    // 4) Both YouTube endpoints are blocked from this server's IP — try a
+    // public Invidious instance, which fetches the same tracks from its own IP.
+    if (!fetched) fetched = await fetchInvidiousCaptions(videoId, lang);
     if (!fetched) return json(res, 404, noCaptions, origin);
 
     const lines = mergeSentences(fetched.cues);
