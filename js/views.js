@@ -194,7 +194,7 @@ function diaryMap() {
 
 function vocab() {
   const list = words();
-  return page(lang() === "ko" ? "韩语" : "英语", "生词本", `<div class="bar"><input id="word-search" placeholder="搜索" data-act="filter-words"><button type="button" data-act="print-vocab">导出 PDF</button><a class="secondary" href="#/review">复习到期的</a></div><div class="cards" id="word-list">${list.length ? list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(word.sourceLesson || "")} · ${word.due <= dayKey() ? "今天到期" : `下次 ${esc(word.due)}`}</small></article>`).join("") : `<p class="muted">还没有词。</p>`}</div><h2>句子</h2>${sentencesHtml()}`);
+  return page(lang() === "ko" ? "韩语" : "英语", "生词本", `<div class="bar"><input id="word-search" placeholder="搜索" data-act="filter-words"><button type="button" data-act="print-vocab">导出 PDF</button><span id="pdf-status" class="sub"></span><a class="secondary" href="#/review">复习到期的</a></div><div class="cards" id="word-list">${list.length ? list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(word.sourceLesson || "")} · ${word.due <= dayKey() ? "今天到期" : `下次 ${esc(word.due)}`}</small></article>`).join("") : `<p class="muted">还没有词。</p>`}</div><h2>句子</h2>${sentencesHtml()}`);
 }
 
 function sentencesHtml() {

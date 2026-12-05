@@ -9,6 +9,7 @@ import { ui } from "./session.js";
 import { closeSheet, fillExplain, openExplain, openLink, openWord, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, importData, lessonProgress, markStep, removeDevice, save, scheduleBare, setPrimary, state } from "./store.js";
+import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
 import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
 
@@ -319,14 +320,29 @@ function grade(el) {
   render();
 }
 
-function printVocab() {
+async function printVocab() {
   const list = state.words[state.activeLang] || [];
-  const win = window.open("", "_blank");
-  if (!win) return toast("浏览器拦截了打印窗口。允许弹窗后就能存成 PDF。");
-  win.document.write(`<!doctype html><meta charset="utf-8"><title>生词</title><style>body{font-family:sans-serif;padding:24px} li{margin:8px 0}</style><h1>${state.activeLang === "ko" ? "韩语" : "英语"}生词</h1><ol>${list.map((word) => `<li><b>${word.word}</b> ${word.meaning || ""}<br>${word.example || ""}</li>`).join("")}</ol>`);
-  win.document.close();
-  win.focus();
-  win.print();
+  const status = document.getElementById("pdf-status");
+  const button = document.querySelector("[data-act=print-vocab]");
+  if (!list.length) {
+    const message = "生词本还是空的。先在课文里点一个词，再导出。";
+    if (status) status.textContent = message;
+    toast(message);
+    return;
+  }
+  if (button) { button.disabled = true; button.textContent = "正在生成…"; }
+  if (status) status.textContent = "正在生成 PDF…";
+  try {
+    const bytes = await buildVocabPdf(list, state.activeLang === "ko" ? "韩语生词" : "英语生词");
+    download("xiaoyuan-vocab.pdf", new Blob([bytes], { type: "application/pdf" }), "application/pdf");
+    if (status) status.textContent = "已开始下载。";
+  } catch (error) {
+    const message = `导出失败：${error.message || "请再试一次。"}`;
+    if (status) status.textContent = message;
+    toast(message);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "导出 PDF"; }
+  }
 }
 
 async function runOwl() {

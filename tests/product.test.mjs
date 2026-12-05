@@ -7,6 +7,7 @@ import { annotate, decompose, linkComplete } from "../js/phonetics.js";
 import { dayUnlocked, lessonDone, recommendLesson, scheduleWord, streakFrom } from "../js/progress.js";
 import { assessTtsQuota, publicError } from "../api/tts-quota.js";
 import { isTtsLatched, latchTts } from "../js/tts-guard.js";
+import { englishGloss, relatedPhrases } from "../js/en-gloss.js";
 import { highlightStory, parseTranscript, scoreUtterance } from "../js/util.js";
 import { safeMessages } from "../api/ai.js";
 
@@ -125,6 +126,9 @@ test("transcript and shadow scoring", () => {
   assert.equal(lines[0].zh, "你好");
   assert.equal(lines[0].start, 1);
   assert.equal(highlightStory("나는 물과 친구를 만나요.", ["물", "친구"]), "나는 <mark>물</mark>과 <mark>친구</mark>를 만나요.");
+  assert.match(englishGloss("good").zh, /好/);
+  assert.equal(relatedPhrases("Good morning.", [{ word: "cup of", zh: "一杯", lang: "en" }], "Good").length, 0);
+  assert.equal(relatedPhrases("A cup of tea, please.", [{ word: "cup of", zh: "一杯", lang: "en" }], "cup").length, 1);
   const score = scoreUtterance("I want water", "I need water");
   assert.ok(score.words.some((word) => word.status === "wrong"));
   assert.equal(safeMessages([{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,aaaa" } }] }]), true);
