@@ -16,8 +16,12 @@ for (const pack of catalog.packs) pack.words.forEach((word) => add({ ...word, la
 for (const piece of [...catalog.lessons, ...catalog.dramas, ...catalog.podcasts, ...catalog.radios]) {
   (piece.words || []).forEach((word) => add({ ...word, lang: piece.lang || "en", sourceLesson: piece.title }));
 }
-for (const book of catalog.wordbooks || []) {
-  book.words.forEach((word) => add({ ...word, lang: book.lang, sourceLesson: book.title }));
+
+// Wordbook words are lazy-loaded (see content/wordbooks/index.js): the
+// open book's words are indexed when its page renders, so the popup can
+// find them. Words from books never opened are not in this index.
+export function indexWordbook(words, lang, title) {
+  (words || []).forEach((word) => add({ ...word, lang, sourceLesson: title }));
 }
 
 export function lookup(word, lang) {
