@@ -1,5 +1,5 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
-import { scene, xiaoyuan } from "./art.js";
+import { dayScene, scene, xiaoyuan } from "./art.js";
 import { bar, page, playerHtml, steps } from "./bits.js";
 import { t } from "./i18n.js";
 import { dayDone, dayUnlocked, dueWords, lessonDone, masteredCount, recommendLesson, streakFrom, weekCount } from "./progress.js";
@@ -180,11 +180,11 @@ function diary(dayRaw, stepRaw) {
   const done = new Set(prog.steps || []);
   const face = ui.cheer?.mood || (dayDone(state, dayNo) ? "celebrate" : "think");
   const feedback = takeCheer();
-  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">第 ${dayNo} 天 · 澄桥</p><h1>${esc(day.title)}</h1><p>${esc(day.scene)}</p></div></div>${feedback}${steps(KO_STEPS, step, done, `#/diary/${dayNo}`)}<div class="split"><div class="card">${diaryStep(day, step, prog)}</div><aside class="card">${bar(done.size, 6)}<p>${esc(day.minutes)} 分钟左右</p><p>这一天要六步都完成，才算打卡成功。</p></aside></div>`;
+  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">第 ${dayNo} 天 · 澄桥</p><h1><span class="title-sticker" aria-hidden="true">⛵</span>${esc(day.title)}</h1><p class="scene-bubble">${esc(day.scene)}</p></div></div>${feedback}${steps(KO_STEPS, step, done, `#/diary/${dayNo}`)}<div class="split"><div class="card">${diaryStep(day, step, prog)}</div><aside class="card">${bar(done.size, 6)}<p>${esc(day.minutes)} 分钟左右</p><p>这一天要六步都完成，才算打卡成功。</p></aside></div>`;
 }
 
 function diaryStep(day, step, prog) {
-  if (step === 0) return `${scene("bridge", day.day)}<p class="story">${esc(day.story)}</p><button type="button" data-act="say" data-text="${esc(day.story)}" data-lang="ko">听小源读这一页</button><div class="bar"><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="0">这一步完成</button></div>`;
+  if (step === 0) return `<figure class="story-scene">${dayScene(day.day)}<figcaption>✦ 今天的场景 · ${esc(day.title)}</figcaption></figure><p class="story">${esc(day.story)}</p><button type="button" data-act="say" data-text="${esc(day.story)}" data-lang="ko">听小源读这一页</button><div class="bar"><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="0">这一步完成</button></div>`;
   if (step === 1) {
     const index = Math.max(0, Math.min(ui.vocabIndex, day.words.length - 1));
     const word = day.words[index];
