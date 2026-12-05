@@ -128,11 +128,11 @@ export async function fetchEnglishDictionary(word) {
 // Parse the fixed-format Chinese word explanation the AI is asked to return:
 // 词性：… / 罗马音|音标：… / 中文意思：… / 例句1：<sentence> | <translation> …
 export function parseWordExplanation(text) {
-  const out = { pos: "", pron: "", meaning: "", examples: [] };
+  const out = { pos: "", pron: "", meaning: "", examples: [], root: "", phrases: [], sameRoot: [] };
   for (const raw of String(text || "").split(/\n+/)) {
     const line = raw.trim();
     if (!line) continue;
-    const m = line.match(/^(词性|罗马音|音标|读音|中文意思|意思|例句\s*[12]?)\s*[：:]\s*(.*)$/);
+    const m = line.match(/^(词性|罗马音|音标|读音|中文意思|意思|词根|常用短语|同根词|例句\s*[12]?)\s*[：:]\s*(.*)$/);
     if (!m) continue;
     const key = m[1].replace(/\s/g, "");
     const value = m[2].trim();
@@ -140,7 +140,18 @@ export function parseWordExplanation(text) {
     if (key === "词性") out.pos = value;
     else if (key === "罗马音" || key === "音标" || key === "读音") out.pron = value;
     else if (key === "中文意思" || key === "意思") out.meaning = value;
-    else if (key.startsWith("例句")) {
+    else if (key === "词根") out.root = value;
+    else if (key === "常用短语") {
+      for (const part of value.split(/[；;]/)) {
+        const [t, z] = part.split("|").map((x) => x.trim());
+        if (t) out.phrases.push({ text: t, zh: z || "" });
+      }
+    } else if (key === "同根词") {
+      for (const part of value.split(/[；;]/)) {
+        const t = part.trim();
+        if (t) out.sameRoot.push(t);
+      }
+    } else if (key.startsWith("例句")) {
       const [t, z] = value.split("|").map((s) => s.trim());
       if (t) out.examples.push({ text: t, zh: z || "" });
     }
@@ -151,10 +162,14 @@ export function parseWordExplanation(text) {
 export function wordExplanationPrompt({ word, lang, sentence, zh, dict }) {
   const language = lang === "ko" ? "韩语" : "英语";
   const dictHint = dict ? `词典给出的英文释义（只作参考，不要照抄英文）：${dict.meanings.map((m) => `${m.pos || ""}：${m.definitions.map((d) => d.definition).join("； ")}`).join(" / ")}。` : "";
+  const rootLines = lang === "en" ? `
+词根：……（这个词的词根、词缀和来源，用中文一两句话讲清楚）
+常用短语：<短语> | <中文意思>；<短语> | <中文意思>（2-3 个常用短语）
+同根词：<单词>（<词性>）<中文意思>；<单词>（<词性>）<中文意思>（2-4 个相同词根的单词）` : "";
   return `用简体中文给中国学习者解释这个${language}词：“${word}”。${sentence ? `课文句子：“${sentence}”${zh ? `（中文：${zh}）` : ""}。` : ""}${dictHint}请严格按下面格式返回，不要多余文字，不要 markdown：
 词性：……
 ${lang === "ko" ? "罗马音" : "音标"}：……
-中文意思：……（结合课文语境，最多两条，用、隔开）
+中文意思：……（结合课文语境，最多两条，用、隔开）${rootLines}
 例句1：<${language}原创例句> | <中文翻译>
 例句2：<${language}原创例句> | <中文翻译>`;
 }
