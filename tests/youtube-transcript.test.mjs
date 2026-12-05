@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mergeSentences, parseTrackList, parseTranscriptXml, parseYouTubeId, pickTrack } from "../api/youtube-transcript.js";
+
+test("youtube ids are parsed from every link shape", () => {
+  assert.equal(parseYouTubeId("https://youtu.be/-C3M4OBabU8?si=UFf8qOFlqQZ2nnXA"), "-C3M4OBabU8");
+  assert.equal(parseYouTubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s"), "dQw4w9WgXcQ");
+  assert.equal(parseYouTubeId("https://www.youtube.com/shorts/aqz-KE-bpKQ"), "aqz-KE-bpKQ");
+  assert.equal(parseYouTubeId("https://www.youtube.com/embed/aqz-KE-bpKQ"), "aqz-KE-bpKQ");
+  assert.equal(parseYouTubeId("aqz-KE-bpKQ"), "aqz-KE-bpKQ");
+  assert.equal(parseYouTubeId("https://www.youtube.com/watch?v=short"), "");
+  assert.equal(parseYouTubeId("not a link"), "");
+});
+
+test("track list prefers manual captions over auto-generated", () => {
+  const xml = `<transcript_list><track id="0" name="" lang_code="en" kind="asr"/><track id="1" name="" lang_code="en" kind=""/><track id="2" name="" lang_code="ko" kind=""/></transcript_list>`;
+  const tracks = parseTrackList(xml);
+  assert.equal(tracks.length, 3);
+  assert.equal(pickTrack(tracks, "en").kind, "");
+  assert.equal(pickTrack(tracks, "ko").lang_code, "ko");
+  assert.equal(pickTrack(tracks, "ja"), null);
+  const autoOnly = parseTrackList(`<transcript_list><track id="0" name="" lang_code="ko" kind="asr"/></transcript_list>`);
+  assert.equal(pickTrack(autoOnly, "ko").kind, "asr");
+});
+
+test("caption xml decodes entities, drops music cues, merges into sentences", () => {
+  const xml = `<transcript><text start="0.5" dur="1.5">[Music]</text><text start="1.0" dur="2.0">Hello &amp; welcome</text><text start="3.0" dur="2.0">to the show.</text><text start="5.0" dur="2.0">Let&#39;s go!</text><text start="7.0" dur="2.0">안녕하세요</text><text start="9.0" dur="2.0">반갑습니다.</text></transcript>`;
+  const cues = parseTranscriptXml(xml);
+  assert.equal(cues.length, 5);
+  assert.equal(cues[0].text, "Hello & welcome");
+  assert.equal(cues[2].text, "Let's go!");
+  const lines = mergeSentences(cues);
+  assert.deepEqual(lines.map((line) => line.text), ["Hello & welcome to the show.", "Let's go!", "안녕하세요 반갑습니다."]);
+  assert.equal(lines[0].start, 1);
+  assert.equal(lines[2].start, 7);
+});
