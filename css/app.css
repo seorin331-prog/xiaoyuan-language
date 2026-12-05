@@ -360,3 +360,18 @@ body {
 .vocab-study-card .vocab-card-back { align-items: flex-start; text-align: left; }
 .vocab-study-card .vocab-card-back > p { font-size: 20px; margin: 4px 0; }
 .vocab-study-card .vocab-card-back > button { margin-top: 8px; }
+
+/* Explain sheet: cute cards for the sentence, structure, chunks and AI. */
+.explain-src { background: #fff6e3; border: 2px dashed #f6c9d4; border-radius: 16px; padding: 14px 16px; margin: 12px 0; }
+.explain-src .src { font-size: 17px; line-height: 1.7; margin: 0; }
+.explain-src .zh { color: #6d7b72; margin: 6px 0 0; }
+.explain-sec { background: #f3f7f0; border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+.explain-sec p { margin: 6px 0 0; line-height: 1.8; }
+.explain-label { display: inline-block; background: #f9a8b8; color: #fff; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700; }
+.explain-h { font-size: 13px; color: #3d5a48; margin: 16px 0 8px; }
+.explain-chunks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.explain-chunks li { background: #fffdf8; border: 1px solid #f3e6c8; border-left: 4px solid #a8d5ba; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.explain-chunks li b { font-size: 15px; }
+.explain-chunks li span { color: #6d7b72; font-size: 12px; line-height: 1.6; }
+.explain-tone a { display: inline-block; margin-top: 8px; text-decoration: none; }
+.explain-ai { width: 100%; margin-top: 14px; border-radius: 999px; padding: 12px; }
