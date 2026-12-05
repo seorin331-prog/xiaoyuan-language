@@ -25,7 +25,7 @@ export function bar(done, total) {
   return `<div class="meter"><span style="width:${width}%"></span></div><p class="muted">${done} / ${total}</p>`;
 }
 
-export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "" }) {
+export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false }) {
   ui.piece = id || "";
   const cap = hideText ? "off" : ui.cap;
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
@@ -46,7 +46,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
     </div>
     ${media}
-    <div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap)).join("")}</div>
+    <div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap, showLinks)).join("")}</div>
     <div class="bar">
       <button type="button" class="secondary" data-act="edit-toggle">${ui.editing ? "完成编辑" : "编辑字幕"}</button>
       <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
@@ -58,14 +58,14 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
   </section>`;
 }
 
-function lineHtml(piece, line, index, lang, manuals, cap) {
+function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false) {
   const links = annotate(line.text || "", lang, manuals);
   rememberLinks(`${piece}:${index}`, links);
   return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}">
     <div class="who">${esc(line.speaker || "")}</div>
     <p class="src ${cap === "off" ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "" })}</p>
     <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
-    ${cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
+    ${!showLinks || cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
       <button type="button" data-act="play-line" data-i="${index}">这句</button>
       <button type="button" data-act="missed" data-i="${index}">${ui.missedLine === index && ui.piece === piece ? "慢速重播中" : "没听清"}</button>
