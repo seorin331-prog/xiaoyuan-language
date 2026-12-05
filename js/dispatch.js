@@ -61,7 +61,14 @@ export async function dispatch(act, el, event) {
 
 async function run(act, el) {
   if (act === "close-sheet") return closeSheet();
-  if (act === "word") return openWord(el.dataset.word, el.dataset.lang || state.activeLang, el.dataset.sentence || "", el.dataset.zh || "");
+  if (act === "word") {
+    // A tap on a word is also a tap on its sentence: play the sentence
+    // so tapping anywhere on a line reads it aloud, and still open the word card.
+    const sentence = el.dataset.sentence || "";
+    const wordLang = el.dataset.lang || state.activeLang;
+    if (sentence) speak(sentence, wordLang, ui.rate);
+    return openWord(el.dataset.word, wordLang, sentence, el.dataset.zh || "");
+  }
   if (act === "say" || act === "preview-voice") return playSay(act === "preview-voice" ? previewButton(el) : el);
   if (act === "play-audio") return playAudioUrl(el.dataset.url);
   if (act === "save-word") return saveFromSheet(el);
