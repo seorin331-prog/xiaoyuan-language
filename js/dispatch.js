@@ -1,4 +1,5 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
+import { loadedWordbooks, resetWordbookLoad } from "../content/wordbooks/index.js";
 import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
@@ -85,7 +86,6 @@ async function run(act, el) {
   }
   if (act === "checkin") { checkIn("home"); toast("今天已打卡"); return render(); }
   if (act === "hangul-tab") { ui.hangulTab = el.dataset.tab; return render(); }
-  if (act === "stroke") return stroke(el.dataset.g);
   if (act === "quiz") return answerQuiz(el.dataset.choice);
   if (act === "quiz-reset") { ui.quiz = { i: 0, correct: 0, done: false, rate: 0 }; return render(); }
   if (act === "map-page") return moveMap(el);
@@ -148,6 +148,7 @@ async function run(act, el) {
   if (act === "toggle-collection") return toggleCollection(el);
   if (act === "subscribe") return subscribe(el.dataset.id);
   if (act === "filter-words") return filterWords(el.value);
+  if (act === "wordbook-retry") { resetWordbookLoad(el.dataset.id); return render(); }
   if (act === "generate-story") return generateStory();
   if (act === "read-story") return readStory();
   if (act === "flip-vocab") { ui.flipped = !ui.flipped; return render(); }
@@ -220,14 +221,6 @@ function previewButton(el) {
   button.dataset.lang = el.dataset.lang === "zh" ? "zh" : el.dataset.lang;
   state.settings.voices[el.dataset.lang] = { ...(state.settings.voices[el.dataset.lang] || {}), id: el.dataset.id };
   return button;
-}
-
-function stroke(g) {
-  const item = [...catalog.vowels, ...catalog.consonants].find((letter) => letter.g === g);
-  const slot = document.getElementById(`stroke-${g}`);
-  if (!item || !slot) return;
-  const next = slot.childElementCount % item.order.length;
-  slot.insertAdjacentHTML("beforeend", `<span>${next + 1}. ${item.order[next]}</span> `);
 }
 
 function answerQuiz(choice) {
@@ -320,8 +313,8 @@ function findWord(text) {
     const found = (lesson.words || []).find((word) => word.word === text);
     if (found) return found;
   }
-  for (const book of catalog.wordbooks || []) {
-    const found = book.words.find((word) => word.word === text);
+  for (const book of loadedWordbooks()) {
+    const found = (book.words || []).find((word) => word.word === text);
     if (found) return { ...found, lang: book.lang };
   }
   return null;
