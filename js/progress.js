@@ -88,7 +88,7 @@ export function dayDone(state, day) {
 }
 
 export function dayUnlocked(state, day) {
-  if (day < 1 || day > 7) return false;
+  if (day < 1 || day > 90) return false;
   if (day === 1) return true;
   return dayDone(state, day - 1);
 }
