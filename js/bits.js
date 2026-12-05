@@ -68,8 +68,7 @@ function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false) {
     <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
     ${!showLinks || cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
-      <button type="button" data-act="play-line" data-i="${index}">这句</button>
-      ${cap === "off" ? "" : `<button type="button" data-act="explain" data-i="${index}">讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
+      ${cap === "off" ? "" : `<button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
     </div>
   </article>`;
 }
