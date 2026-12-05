@@ -8,6 +8,9 @@
     },
     "api/youtube-transcript.js": {
       "maxDuration": 60
+    },
+    "api/article-text.js": {
+      "maxDuration": 60
     }
   }
 }
