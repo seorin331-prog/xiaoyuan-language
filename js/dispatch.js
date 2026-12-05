@@ -1,7 +1,7 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
-import { loadedWordbooks, resetWordbookLoad } from "../content/wordbooks/index.js";
+import { loadedWordbooks, resetWordbookLoad, wordbookById } from "../content/wordbooks/index.js";
 import { linksFor } from "./bits.js";
-import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
+import { aiPracticePrompt, askAI, askMessages, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
@@ -10,7 +10,8 @@ import { parseCefr, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
 import { closeSheet, fillExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
-import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
+import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
+import { buildChoices, dueReviewWords, ensurePlan, meaningPool, nextLearnRound, planDay, reviewQuizKind } from "./study-plan.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
 import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
@@ -106,6 +107,25 @@ async function run(act, el) {
   if (act === "shadow-submit") return submitShadow(el);
   if (act === "flip") { ui.flipped = true; return render(); }
   if (act === "grade") return grade(el);
+  if (act === "plan-daily") {
+    const plan = ensurePlan(state, el.dataset.id, wordbookById(el.dataset.id)?.lang || state.activeLang);
+    plan.daily = Number(el.dataset.daily) || 20;
+    save();
+    return render();
+  }
+  if (act === "learn-flip") { if (ui.learn) ui.learn.flipped = !ui.learn.flipped; return render(); }
+  if (act === "learn-move") {
+    const session = ui.learn;
+    if (session) {
+      session.i = Math.max(0, Math.min(session.items.length - 1, session.i + Number(el.dataset.dir || 1)));
+      session.flipped = false;
+    }
+    return render();
+  }
+  if (act === "learn-grade") return gradeLearn(Number(el.dataset.grade));
+  if (act === "say-word") return sayWord(el);
+  if (act === "review-pick") return pickReview(el.dataset.choice);
+  if (act === "review-grade") return gradeReview(Number(el.dataset.grade));
   if (act === "print-vocab") return printVocab();
   if (act === "owl") return runOwl();
   if (act === "owl-fill") { const box = document.getElementById("owl-text"); if (box) box.value = el.dataset.text; return; }
@@ -207,6 +227,13 @@ export function onChange(el) {
     ui.story.level = "";
     ui.story.type = document.getElementById("storyType")?.value || ui.story.type;
     ui.story.words = (document.getElementById("storyWords")?.value || "").split(/[,，、\s]+/).map((word) => word.trim()).filter(Boolean);
+    render();
+    return;
+  }
+  if (el.dataset.planDate) {
+    const plan = ensurePlan(state, el.dataset.planDate, wordbookById(el.dataset.planDate)?.lang || state.activeLang);
+    plan.targetDate = el.value || "";
+    save();
     render();
     return;
   }
@@ -425,6 +452,139 @@ function grade(el) {
   ui.flipped = false;
   ui.review += 1;
   render();
+}
+
+// --- flip-card learn session ----------------------------------------------
+// A word counts as learned only after it is graded 认识 in a round.
+// 不认识 / 模糊 come back in the next round until every word in today's
+// batch is 认识. Grading never increases streak past 1 here: 认识 in
+// learning means 眼熟； a second consecutive correct answer in review
+// is what makes it 掌握.
+function recordLearnWord(entry, lang, bookId, grade) {
+  const today = dayKey();
+  let item = findStoredWord(lang, entry.word);
+  if (!item) {
+    item = addWord({ word: entry.word, lang, meaning: entry.zh, pos: entry.pos || "", ipa: entry.ipa || entry.rom || "", example: entry.example || "", exampleZh: entry.exampleZh || "", sourceLesson: "词书", bookId, learnedDate: today });
+  }
+  if (!item) return;
+  if (!item.bookId) item.bookId = bookId;
+  item.learnedDate = item.learnedDate || today;
+  if (grade === 2) { item.streak = Math.max(item.streak || 0, 1); item.intervalIndex = 0; item.due = today; item.unstable = false; }
+  if (grade === 1) { item.streak = 0; item.intervalIndex = 0; item.due = today; item.unstable = true; }
+  if (grade === 0) { item.streak = 0; item.wrongCount = (item.wrongCount || 0) + 1; item.intervalIndex = 0; item.due = today; item.unstable = true; item.lapses = (item.lapses || 0) + 1; }
+  save();
+}
+
+function gradeLearn(grade) {
+  const session = ui.learn;
+  if (!session) return render();
+  const item = session.items[session.i];
+  if (!item) return render();
+  session.grades[item.word] = grade;
+  recordLearnWord(item, session.lang, session.bookId, grade);
+  const next = session.items.findIndex((entry) => session.grades[entry.word] === undefined);
+  if (next >= 0) {
+    session.i = next;
+    session.flipped = false;
+    return render();
+  }
+  const remaining = nextLearnRound(session.items, session.grades);
+  if (remaining.length) {
+    session.items = remaining;
+    session.i = 0;
+    session.flipped = false;
+    session.round += 1;
+    toast(`还有 ${remaining.length} 个词不熟，再来一轮`);
+    return render();
+  }
+  const plan = ensurePlan(state, session.bookId, session.lang);
+  plan.nextIndex = (plan.nextIndex || 0) + session.total;
+  const today = dayKey();
+  const day = planDay(plan, today);
+  day.learned = true;
+  day.learnedCount = session.total;
+  if (!dueReviewWords(state, session.lang, today).length) { day.reviewed = true; day.reviewedCount = 0; }
+  session.done = true;
+  save();
+  toast("今天的新词都认识了 ✓");
+  render();
+}
+
+// Play a word's pronunciation: English prefers the dictionary's native
+// audio when it has one, otherwise TTS (Korean is always TTS).
+async function sayWord(el) {
+  const lang = el.dataset.lang || state.activeLang;
+  const text = el.dataset.text || "";
+  if (!text) return;
+  if (lang === "en") {
+    try {
+      const dict = await fetchEnglishDictionary(text);
+      if (dict?.audio) return playAudioUrl(dict.audio);
+    } catch { /* fall through to TTS */ }
+  }
+  return speak(text, lang, ui.rate);
+}
+
+// --- test-first review session --------------------------------------------
+
+function pickReview(choice) {
+  const session = ui.reviewSession;
+  if (!session) return;
+  const item = session.items[session.i];
+  if (!item || item.picked !== null) return;
+  item.picked = choice;
+  item.correct = choice === item.meaning;
+  if (item.correct) session.correct += 1;
+  else {
+    session.wrong += 1;
+    const stored = findStoredWord(item.lang, item.word);
+    if (stored) { stored.wrongCount = (stored.wrongCount || 0) + 1; item.wrongCounted = true; save(); }
+    session.retry.push(item);
+  }
+  render();
+}
+
+function gradeReview(grade) {
+  const session = ui.reviewSession;
+  if (!session) return render();
+  const item = session.items[session.i];
+  if (!item) return render();
+  gradeWord(item.id, grade);
+  // A quiz miss was already counted once in pickReview; grade 0 counts it
+  // again inside scheduleWord, so undo the double count here.
+  if (item.wrongCounted && grade === 0) {
+    const stored = findStoredWord(item.lang, item.word);
+    if (stored) stored.wrongCount = Math.max(0, (stored.wrongCount || 0) - 1);
+  }
+  item.graded = grade;
+  session.i += 1;
+  if (session.i < session.items.length) { save(); return render(); }
+  if (session.retry.length) {
+    const pool = meaningPool(
+      loadedWordbooks().filter((book) => book.lang === session.lang).map((book) => book.words),
+      state.words[session.lang].map((word) => word.meaning),
+    );
+    session.items = session.retry.map((old, index) => ({ ...old, kind: reviewQuizKind(index), choices: buildChoices(old.meaning, pool), picked: null, correct: null, graded: null, wrongCounted: false }));
+    session.retry = [];
+    session.i = 0;
+    save();
+    toast("答错的词再来一遍");
+    return render();
+  }
+  session.done = true;
+  markReviewedToday(session.lang, session.total);
+  save();
+  render();
+}
+
+function markReviewedToday(lang, count) {
+  const today = dayKey();
+  for (const plan of Object.values(state.plans || {})) {
+    if (plan.lang !== lang) continue;
+    const day = planDay(plan, today);
+    day.reviewed = true;
+    day.reviewedCount = (day.reviewedCount || 0) + count;
+  }
 }
 
 async function printVocab() {
