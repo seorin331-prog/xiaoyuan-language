@@ -53,6 +53,7 @@ async function run(act, el) {
   if (act === "stroke") return stroke(el.dataset.g);
   if (act === "quiz") return answerQuiz(el.dataset.choice);
   if (act === "quiz-reset") { ui.quiz = { i: 0, correct: 0, done: false, rate: 0 }; return render(); }
+  if (act === "map-page") return moveMap(el);
   if (act === "diary-next") return diaryNext(el);
   if (act === "reveal-diary") { diaryProgress(Number(el.dataset.day)).revealed = true; save(); return render(); }
   if (act === "save-known") return saveKnown(el);
@@ -201,6 +202,12 @@ function answerQuiz(choice) {
     save();
   }
   render();
+}
+
+function moveMap(el) {
+  const viewport = document.getElementById("map-viewport");
+  if (!viewport || el.disabled) return;
+  viewport.scrollBy({ left: Number(el.dataset.dir) * viewport.clientWidth, behavior: "smooth" });
 }
 
 function diaryNext(el) {
