@@ -1,5 +1,6 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { getWordbookWords, loadWordbook, loadedWordbooks, resetWordbookLoad, wordbookById, wordbookLoadFailed, wordbookMeta } from "../content/wordbooks/index.js";
+import { GRAMMAR_CATEGORIES, GRAMMAR_TOTAL, filterGrammar, getGrammar, grammarLoadFailed, levelBand, loadAllGrammar } from "../content/grammar/index.js";
 import { indexWordbook } from "./lexicon.js";
 import { dayScene, scene, xiaoyuan } from "./art.js";
 import { bar, page, playerHtml, rememberLinks, steps } from "./bits.js";
@@ -441,8 +442,54 @@ function shop() {
   return page("韩语", "词汇商店", `<div class="page-hero">${scene("shop")}<p>还没学到的日子只显示词包名称。完整词表要等那一天解锁。</p></div><div class="cards">${catalog.packs.map(packCard).join("")}</div>`);
 }
 
+// Grammar library: 393 entries (TOPIK 1-6), lazy-loaded per level.
+// The list itself lives in #grammar-list so typing in the search pill can
+// refresh just the list (see refreshGrammarList) without losing input focus.
 function grammar() {
-  return page("韩语", "语法库", `<div class="page-hero">${scene("grammar")}<p>还没学到的日子只显示语法名称，例句先不打开。</p></div>${catalog.grammar.map((item) => item.day && !dayUnlocked(state, item.day) ? `<article class="card locked-teaser"><span class="pill">第 ${item.day} 天</span><h2>${esc(item.title)}</h2><p>完成第 ${item.day - 1} 天后才能看这一天的句型和例句。</p></article>` : grammarCard(item, item.day)).join("")}`);
+  const list = getGrammar();
+  if (!list) {
+    if ([1, 2, 3, 4, 5, 6].some((level) => grammarLoadFailed(level))) {
+      return page("韩语", "语法库", `<p class="warn">语法库没有打开，可能是网络问题。</p><div class="bar"><button type="button" class="primary" data-act="grammar-retry">再试一次</button></div>`);
+    }
+    loadAllGrammar().then((loaded) => {
+      if (loaded && (location.hash || "").startsWith("#/grammar")) window.dispatchEvent(new Event("hashchange"));
+    });
+    return page("韩语", "语法库", `<div class="page-hero">${scene("grammar")}<p>正在打开语法库（${GRAMMAR_TOTAL} 条，TOPIK 1–6）…</p></div>`);
+  }
+  const g = ui.grammar;
+  return page("韩语", "语法库", `<div class="page-hero">${scene("grammar")}<p>全部 ${GRAMMAR_TOTAL} 条语法，按 TOPIK 1–6 分级。点一条展开，看结构、例句和练习，还能让小源再讲细一点。日记里的句型也在这里，跟着日记打开。</p></div>
+  <div class="bar"><input id="grammar-search" class="pill-input" placeholder="🔍 搜语法或中文意思…（比如 -아서、原因、如果）" value="${esc(g.q)}" data-act="grammar-search"></div>
+  <div class="chips" role="group" aria-label="按含义分类">${["全部", ...GRAMMAR_CATEGORIES].map((cat) => `<button type="button" class="chip${g.cat === cat ? " on" : ""}" data-act="grammar-cat" data-cat="${esc(cat)}">${esc(cat)}</button>`).join("")}</div>
+  <div class="bar grammar-filters"><span class="filter-group" role="group" aria-label="按级别">${[["all", "全部级别"], ["1-2", "初级 1–2"], ["3-4", "中级 3–4"], ["5-6", "高级 5–6"]].map(([value, label]) => `<button type="button" class="chip${g.level === value ? " on" : ""}" data-act="grammar-level" data-level="${value}">${label}</button>`).join("")}</span><span class="filter-group" role="group" aria-label="排序">${[["cat", "按分类"], ["level", "按难度"], ["freq", "按常用度"]].map(([value, label]) => `<button type="button" class="chip${g.sort === value ? " on" : ""}" data-act="grammar-sort" data-sort="${value}">${label}</button>`).join("")}</span></div>
+  <div id="grammar-list">${grammarListHtml(list)}</div>`);
+}
+
+// The filtered list (count + grouped rows). Exported so dispatch can
+// refresh just this block while the user is typing in the search pill.
+export function grammarListHtml(list) {
+  const g = ui.grammar;
+  const all = list || getGrammar() || [];
+  const shown = filterGrammar(all, g);
+  const head = `<p class="sub">共 ${GRAMMAR_TOTAL} 条 · 正在看 ${shown.length} 条${g.q ? ` · 搜“${esc(g.q)}”` : ""}</p>`;
+  if (!shown.length) {
+    return `${head}<div class="card"><p>换个词试试 ✦ 语法库里没有找到“${esc(g.q)}”。</p><p class="muted">可以搜韩语（比如 -아서、이에요），也可以搜中文意思（比如 原因、如果、比……更）。</p><div class="bar"><button type="button" class="secondary" data-act="grammar-clear">清除筛选</button></div></div>`;
+  }
+  const row = (entry) => {
+    if (entry.day && !dayUnlocked(state, entry.day)) {
+      return `<article class="card locked-teaser"><span class="pill">第 ${entry.day} 天</span><h2>${esc(entry.title)}</h2><p>完成第 ${entry.day - 1} 天后才能看这一天的句型和例句。</p></article>`;
+    }
+    const open = g.open === entry.id;
+    const stars = "★".repeat(entry.freq) + "☆".repeat(5 - entry.freq);
+    return `<article class="card grammar-row${open ? " open" : ""}"><button type="button" class="grammar-head" data-act="grammar-open" data-id="${esc(entry.id)}"><span class="grammar-title">${esc(entry.title)}</span><span class="grammar-meta"><span class="pill level-badge">TOPIK ${entry.level} · ${levelBand(entry.level)}</span><span class="freq" title="常用度 ${entry.freq}/5">${stars}</span></span><span class="grammar-meaning">${esc(entry.meaning)}</span>${entry.day ? `<span class="pill">第 ${entry.day} 天 · ${esc(entry.scene || "")}</span>` : ""}</button>${open ? `<div class="grammar-detail">${grammarCard(entry, entry.day || null)}<div id="grammar-ai-out"></div><button type="button" class="secondary" data-act="grammar-ai" data-id="${esc(entry.id)}">让小源讲细一点</button></div>` : ""}</article>`;
+  };
+  if (g.sort === "cat" && g.cat === "全部") {
+    return head + GRAMMAR_CATEGORIES.map((cat) => {
+      const group = shown.filter((entry) => entry.category === cat);
+      if (!group.length) return "";
+      return `<h2 class="grammar-group">${esc(cat)} · ${group.length} 条</h2>${group.map(row).join("")}`;
+    }).join("");
+  }
+  return head + shown.map(row).join("");
 }
 
 function owl(query) {
