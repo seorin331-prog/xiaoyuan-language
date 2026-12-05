@@ -66,6 +66,9 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
     pron: known?.ipa || known?.rom || gloss?.ipa || "",
     meaning: localMeaning,
     examples: [],
+    root: "",
+    phrases: [],
+    sameRoot: [],
     audio: "",
     loading: true,
     error: "",
@@ -83,6 +86,9 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
     ${detail.meaning ? `<p>中文：${esc(detail.meaning)}</p>` : detail.loading ? "<p>正在查这个词的详细解释…</p>" : `<p>中文：${esc(shown || "这句里先看整句的中文。")}</p>`}
     ${sentence ? `<p>课文原句：${esc(sentence)}${zh ? `<br>${esc(zh)}` : ""}</p>` : ""}
     ${detail.ai ? `<p class="sub">✦ 小源的讲解</p>` : ""}
+    ${detail.root ? `<p>词根：${esc(detail.root)}</p>` : ""}
+    ${detail.phrases.length ? `<p>常用短语：</p><ul>${detail.phrases.map((item) => `<li><b>${esc(item.text)}</b>${item.zh ? ` — ${esc(item.zh)}` : ""}</li>`).join("")}</ul>` : ""}
+    ${detail.sameRoot.length ? `<p>同根词：</p><ul>${detail.sameRoot.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
     ${detail.examples.length ? detail.examples.slice(0, 3).map((e, i) => `<p class="example">例句${i + 1}：${esc(e.text)}${e.zh ? `<br>${esc(e.zh)}` : ""}</p>`).join("") : ""}
     ${known?.collocation ? `<p>搭配：${esc(known.collocation)}</p>` : ""}
     ${hits.length ? `<p>这句里的短语：${hits.map((item) => `${esc(item.word)}（${esc(item.zh || item.meaning || "")}）`).join("、")}</p>` : ""}
@@ -108,11 +114,18 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
     // fewer than 2 example sentences. Local meaning is never overwritten.
     // Wordbook taps always ask 小源 for an AI explanation.
     if (opts.ai || !detail.meaning || detail.examples.length < 2) {
-      const raw = await askAI(wordExplanationPrompt({ word, lang, sentence, zh, dict }), 420);
+      const raw = await askAI(wordExplanationPrompt({ word, lang, sentence, zh, dict }), 700);
       const parsed = parseWordExplanation(raw);
       if (parsed.pos) detail.pos = detail.pos || parsed.pos;
       if (parsed.pron) detail.pron = detail.pron || parsed.pron;
       if (parsed.meaning) detail.meaning = detail.meaning || parsed.meaning;
+      if (parsed.root) detail.root = parsed.root;
+      for (const item of parsed.phrases) {
+        if (!detail.phrases.some((p) => p.text === item.text)) detail.phrases.push(item);
+      }
+      for (const item of parsed.sameRoot) {
+        if (!detail.sameRoot.includes(item)) detail.sameRoot.push(item);
+      }
       for (const ex of parsed.examples) {
         if (!detail.examples.some((e) => e.text === ex.text)) detail.examples.push(ex);
       }
