@@ -1,4 +1,4 @@
-import { askAI, fetchEnglishDictionary, parseWordExplanation, wordExplanationPrompt } from "./api.js";
+import { askAI, fetchEnglishDictionary, grammarExplanationPrompt, parseGrammarExplanation, parseWordExplanation, wordExplanationPrompt } from "./api.js";
 import { xiaoyuan } from "./art.js";
 import { popSticker } from "./delight.js";
 import { speak } from "./audio.js";
@@ -195,6 +195,40 @@ export async function fillExplain(text, zh, lang) {
 【结构】一两句话讲清句子结构
 【用法】一个用法提醒，不要空话`, 420);
     slot.innerHTML = renderExplain(answer);
+  } catch (error) {
+    slot.innerHTML = `<span class="warn">${esc(error.message)}</span>`;
+  }
+}
+
+// Render a parsed grammar explanation (from parseGrammarExplanation) as
+// clean sections: when / conjugation / the confusing twin (with its two
+// example lines) / new examples / quiz. Falls back to the raw text if the
+// AI did not follow the format.
+export function renderGrammarExplain(parsed, raw) {
+  const hasAnything = parsed && (parsed.when || parsed.attach || parsed.similar || parsed.examples.length || parsed.quiz);
+  if (!hasAnything) {
+    const clean = String(raw || "").replace(/^#{1,6}\s*/gm, "").replace(/\*\*/g, "").trim();
+    return clean ? clean.split(/\n+/).map((line) => `<p>${esc(line.trim())}</p>`).join("") : `<p class="muted">小源这次没讲清楚，换个语法再试试。</p>`;
+  }
+  const exampleLines = (parsed.examples || []).map(
+    (example) => `<li><b>${esc(example.text)}</b>${example.zh ? ` — ${esc(example.zh)}` : ""}</li>`,
+  );
+  const quiz = parsed.quiz && (parsed.quiz.question || parsed.quiz.options.length)
+    ? `<h3>小测一题</h3><p>${esc(parsed.quiz.question)}</p>${parsed.quiz.options.length ? `<ul>${parsed.quiz.options.map((option) => `<li>${esc(option)}</li>`).join("")}</ul>` : ""}${parsed.quiz.answer ? `<p class="muted">答案：${esc(parsed.quiz.answer)}</p>` : ""}`
+    : "";
+  return `${parsed.when ? `<h3>什么时候用</h3><p>${esc(parsed.when)}</p>` : ""}${parsed.attach ? `<h3>接续变化</h3><p>${esc(parsed.attach)}</p>` : ""}${parsed.similar ? `<h3>容易混的语法</h3><p>${esc(parsed.similar)}</p>` : ""}${exampleLines.length ? `<h3>新例句</h3><ul>${exampleLines.join("")}</ul>` : ""}${quiz}`;
+}
+
+export async function fillGrammarExplain(id) {
+  const slot = document.getElementById("grammar-ai-out");
+  if (!slot) return;
+  slot.textContent = "小源正在想怎么讲…";
+  try {
+    const { grammarById } = await import("../content/grammar/index.js");
+    const entry = grammarById(id);
+    if (!entry) throw new Error("找不到这条语法。");
+    const answer = await askAI(grammarExplanationPrompt(entry), 900);
+    slot.innerHTML = renderGrammarExplain(parseGrammarExplanation(answer), answer);
   } catch (error) {
     slot.innerHTML = `<span class="warn">${esc(error.message)}</span>`;
   }
