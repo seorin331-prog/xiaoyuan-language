@@ -284,7 +284,6 @@ function diaryNext(el) {
   const prog = diaryProgress(day);
   if (step === 2 && !prog.revealed) return toast("先盲听，再打开文稿。");
   if (step === 3 && !prog.drilled) return toast("先做一次替换。");
-  if (step === 4 && !prog.expressed && !state.cafeDone[catalog.diary[day - 1].cafe]) return toast("先跟读一句，或把咖啡馆场景走完。");
   markStep(prog.steps, step);
   save();
   ui.mood = "cheer";
@@ -958,7 +957,6 @@ function exportLines(kind) {
 
 function finishLs(id, step) {
   const prog = lessonProgress(id);
-  if (step === 3 && !prog.expressed) return toast("先跟读一句。麦克风被拒绝时，可以把句子打出来对照。");
   markStep(prog.steps, step);
   ui.mood = "cheer";
   ui.cheer = { mood: "cheer", text: "这一步完成了。小源在给你加油。" };
