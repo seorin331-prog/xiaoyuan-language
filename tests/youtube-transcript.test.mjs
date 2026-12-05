@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeSentences, parseInnertubeCaptionTracks, parseJson3Transcript, parseTrackList, parseTranscriptXml, parseYouTubeId, pickTrack } from "../api/youtube-transcript.js";
+import { mergeSentences, parseInnertubeCaptionTracks, parseInvidiousCaptions, parseJson3Transcript, parseTrackList, parseTranscriptXml, parseVttTranscript, parseYouTubeId, pickTrack } from "../api/youtube-transcript.js";
 
 test("youtube ids are parsed from every link shape", () => {
   assert.equal(parseYouTubeId("https://youtu.be/-C3M4OBabU8?si=UFf8qOFlqQZ2nnXA"), "-C3M4OBabU8");
@@ -65,6 +65,57 @@ test("json3 transcript parses cues, drops music cues, merges into sentences", ()
   assert.deepEqual(lines.map((line) => line.text), ["Hello & welcome to the show.", "Let's go!"]);
   assert.deepEqual(parseJson3Transcript({}), []);
   assert.deepEqual(parseJson3Transcript(null), []);
+});
+
+test("invidious captions list parses and prefers manual over auto-generated", () => {
+  const data = {
+    captions: [
+      { label: "English (auto-generated)", languageCode: "en", url: "/api/v1/captions/x?label=English+%28auto-generated%29" },
+      { label: "English", languageCode: "en", url: "/api/v1/captions/x?label=English" },
+      { label: "한국어", languageCode: "ko", url: "/api/v1/captions/x?label=%ED%95%9C%EA%B5%AD%EC%96%B4" },
+      { label: "Japanese" }, // no languageCode/url — dropped
+    ],
+  };
+  const tracks = parseInvidiousCaptions(data);
+  assert.equal(tracks.length, 3);
+  assert.equal(tracks[0].kind, "asr");
+  assert.equal(pickTrack(tracks, "en").kind, "");
+  assert.equal(pickTrack(tracks, "ko").lang_code, "ko");
+  assert.equal(pickTrack(tracks, "ja"), null);
+  assert.deepEqual(parseInvidiousCaptions({}), []);
+  assert.deepEqual(parseInvidiousCaptions(null), []);
+});
+
+test("invidious webvtt parses cues, strips word timings and drops rolling duplicates", () => {
+  const vtt = `WEBVTT
+Kind: captions
+Language: en
+
+00:00:00.320 --> 00:00:18.790
+
+[Music]
+
+00:00:18.800 --> 00:00:21.790
+We're<00:00:19.039><c> no</c> strangers
+
+00:00:21.800 --> 00:00:25.950
+We're no strangers to
+love.<00:00:22.800><c> You</c> know the rules
+
+00:00:25.960 --> 00:00:29.109
+We're no strangers to
+love. You know the rules and so do
+I.`;
+  const cues = parseVttTranscript(vtt);
+  // Both earlier cues are strict prefixes of the next one, so only the
+  // fullest version survives the rolling-duplicate filter.
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].text, "We're no strangers to love. You know the rules and so do I.");
+  assert.equal(cues[0].start, 25.96);
+  const lines = mergeSentences(cues);
+  assert.deepEqual(lines.map((line) => line.text), ["We're no strangers to love. You know the rules and so do I."]);
+  assert.deepEqual(parseVttTranscript(""), []);
+  assert.deepEqual(parseVttTranscript("WEBVTT\n\n"), []);
 });
 
 test("caption xml decodes entities, drops music cues, merges into sentences", () => {
