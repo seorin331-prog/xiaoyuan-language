@@ -40,9 +40,11 @@ export async function runShadow({ text, lang, rate = 1, mode = "lag" }) {
   const heard = speak(clip, lang, speed);
   const delay = speed < 0.9 ? 320 : 180;
   await wait(delay);
+  const started = Date.now();
   const said = await recognize(lang, 7000);
+  const seconds = (Date.now() - started) / 1000;
   await heard;
-  return { phase: "said", text: clip, said };
+  return { phase: "said", text: clip, said, seconds };
 }
 
 function wait(ms) {
@@ -53,24 +55,32 @@ function recognize(lang, ms) {
   const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
   if (!Recognition) return Promise.reject(new Error("这个浏览器没有语音识别。请把跟读的句子打出来。"));
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
     const rec = new Recognition();
     rec.lang = lang === "ko" ? "ko-KR" : "en-US";
     rec.interimResults = false;
-    rec.onresult = (event) => resolve(event.results[0][0].transcript || "");
-    rec.onerror = (event) => reject(new Error(event.error === "not-allowed" ? "麦克风被拒绝了。" : "没有听清，请再试一次，或改用键盘。"));
-    try { rec.start(); } catch (error) { reject(error); }
-    setTimeout(() => {
+    rec.onresult = (event) => finish(resolve, event.results[0][0].transcript || "");
+    rec.onerror = (event) => finish(reject, new Error(event.error === "not-allowed" ? "麦克风被拒绝了。" : "没有听清，请再试一次，或改用键盘。"));
+    const timer = setTimeout(() => {
       try { rec.stop(); } catch { /* already stopped */ }
-      reject(new Error("没有听清，请再试一次，或改用键盘。"));
+      finish(reject, new Error("没有听清，请再试一次，或改用键盘。"));
     }, ms);
+    try { rec.start(); } catch (error) { finish(reject, error); }
   });
 }
 
-export function renderScore(expected, said) {
-  const score = scoreUtterance(expected, said);
-  const pills = score.words.map((word) => `<span class="pill ${word.status}">${word.text} · ${label(word.status)} ${word.score}</span>`).join(" ");
+export function renderScore(expected, said, seconds = 0) {
+  const score = scoreUtterance(expected, said, { seconds });
+  const pills = score.words.map((word) => `<span class="pill ${word.status}">${word.text} · ${label(word.status)}${word.heard ? `（听到 ${word.heard}）` : ""}</span>`).join(" ");
   const hard = score.words.filter((word) => word.status === "omitted" || word.status === "wrong").map((word) => word.text);
-  return { score, hard, html: `<p>识别到：${said || "（空）"}</p><p>发音参考 ${score.pronunciation} · 流利参考 ${score.fluency}</p><div class="pills">${pills || "<span class='muted'>没有对上词。</span>"}</div>` };
+  const html = `<div class="score-board"><p>发音 <b data-score="pronunciation">${score.pronunciation}</b></p><p>流利 <b data-score="fluency">${score.fluency}</b></p></div><p>识别到：${said || "（空）"}</p><div class="pills">${pills || "<span class='muted'>没有对上词。</span>"}</div>`;
+  return { score, hard, html };
 }
 
 function label(status) {

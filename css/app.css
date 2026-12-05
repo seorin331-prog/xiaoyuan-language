@@ -134,3 +134,9 @@ h1, h2, h3, .title, .page-title { font-family: "ZCOOL KuaiLe", "Nunito", "Noto S
   .modules .module-copy b { font-size: 12px; }
   .modules .module-copy small, .modules .module-copy em { font-size: 10px; }
 }
+.score-board { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.score-board p { margin: 0; padding: 8px 12px; border-radius: 14px; background: #fffdf8; color: #3D5A48; }
+.pills .pill.correct { background: #A8D5BA; }
+.pills .pill.wrong { background: #F9A8B8; }
+.pills .pill.omitted { background: #F5C542; }
+.pills .pill.extra { background: #fff0d7; }
