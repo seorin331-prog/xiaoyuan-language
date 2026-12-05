@@ -150,14 +150,14 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
 
 export async function openExplain(line, lang) {
   const speech = lang === "ko" ? (line.speech || detectSpeech(line.text)) : null;
-  openSheet(`<header class="sheet-head"><h2>这句话</h2></header>
-    <p class="src">${esc(line.text)}</p><p>${esc(line.zh || "")}</p>
-    <p><b>结构：</b>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么，再看补充的细节。"))}</p>
-    ${(line.chunks || []).length ? `<h3>意群</h3><ul>${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? ` — ${esc(chunk.note)}` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让小源再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
-    <p>${esc(line.expression || "")}</p>
-    ${speech ? `<p>语气：${esc(speech.level)} · 对象：${esc(speech.to)}。${esc(speech.note)}</p><p><a href="#/owl?text=${encodeURIComponent(line.text)}">送到猫头鹰解词屋</a></p>` : ""}
+  openSheet(`<header class="sheet-head"><h2>✦ 这句话</h2></header>
+    <div class="explain-src"><p class="src">${esc(line.text)}</p>${line.zh ? `<p class="zh">${esc(line.zh)}</p>` : ""}</div>
+    <div class="explain-sec"><span class="explain-label">结构</span><p>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么，再看补充的细节。"))}</p></div>
+    ${(line.chunks || []).length ? `<h3 class="explain-h">✦ 意群</h3><ul class="explain-chunks">${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? `<span>${esc(chunk.note)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让小源再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
+    ${line.expression ? `<div class="explain-sec"><span class="explain-label">表达</span><p>${esc(line.expression)}</p></div>` : ""}
+    ${speech ? `<div class="explain-sec explain-tone"><span class="explain-label">语气</span><p>${esc(speech.level)} · 对${esc(speech.to)}说。${esc(speech.note)}</p><a class="secondary" href="#/owl?text=${encodeURIComponent(line.text)}">送到猫头鹰解词屋 →</a></div>` : ""}
     <div id="explain-more"></div>
-    <button type="button" class="secondary" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">让小源再讲细一点</button>`);
+    <button type="button" class="primary explain-ai" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">⛵ 让小源再讲细一点</button>`);
 }
 
 // Render an AI explanation as clean sections. The prompt asks for
@@ -176,12 +176,12 @@ function renderExplain(raw) {
     const body = (head ? section.slice(head[0].length) : section).trim();
     const lines = body.split(/\n+/).map((line) => line.trim()).filter(Boolean);
     if (title === "意群") {
-      return `<h3>意群</h3><ul>${lines.map((line) => {
+      return `<h3 class="explain-h">✦ 意群</h3><ul class="explain-chunks">${lines.map((line) => {
         const m = line.match(/^(.*?)(?:\s*[—–-]\s*|\s*[:：]\s*)(.+)$/);
-        return m ? `<li><b>${esc(m[1].trim())}</b> — ${esc(m[2].trim())}</li>` : `<li>${esc(line)}</li>`;
+        return m ? `<li><b>${esc(m[1].trim())}</b><span>${esc(m[2].trim())}</span></li>` : `<li>${esc(line)}</li>`;
       }).join("")}</ul>`;
     }
-    return `${title ? `<h3>${esc(title)}</h3>` : ""}${lines.map((line) => `<p>${esc(line)}</p>`).join("")}`;
+    return `<div class="explain-sec">${title ? `<span class="explain-label">${esc(title)}</span>` : ""}${lines.map((line) => `<p>${esc(line)}</p>`).join("")}</div>`;
   }).join("");
 }
 
