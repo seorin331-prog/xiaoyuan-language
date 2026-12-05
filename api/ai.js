@@ -6,9 +6,13 @@ const buckets = new Map();
 export const config = { api: { bodyParser: { sizeLimit: "4mb" } } };
 
 function allowedOrigins() {
-  const origins = new Set(["https://seorin331-prog.github.io"]);
+  const origins = new Set([
+    "https://seorin331-prog.github.io",
+    "https://xiaoyuan-language.vercel.app",
+  ]);
   if (process.env.PUBLIC_SITE_ORIGIN) origins.add(process.env.PUBLIC_SITE_ORIGIN.replace(/\/$/, ""));
   if (process.env.VERCEL_URL) origins.add(`https://${process.env.VERCEL_URL}`);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) origins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
   return origins;
 }
 
@@ -23,7 +27,7 @@ function json(res, status, payload, origin) {
   res.end(JSON.stringify(payload));
 }
 
-function safeMessages(messages) {
+export function safeMessages(messages) {
   if (!Array.isArray(messages) || !messages.length || messages.length > 24) return false;
   let audioChars = 0;
   for (const message of messages) {
@@ -40,6 +44,7 @@ function safeMessages(messages) {
         if (!["mp3", "wav", "aac", "m4a"].includes(part.input_audio.format)) return false;
         continue;
       }
+      if (part?.type === "image_url" && typeof part.image_url?.url === "string" && part.image_url.url.startsWith("data:image/") && part.image_url.url.length <= 1_500_000) continue;
       return false;
     }
   }

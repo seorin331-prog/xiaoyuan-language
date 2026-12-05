@@ -1,3 +1,5 @@
+import { assessTtsQuota, charLimit as readLimit, isQuotaError, pickAllowedSpeaker, publicError } from "./tts-quota.js";
+
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 8;
 const MAX_TEXT = 2_500;
@@ -15,18 +17,8 @@ const SPEAKERS = {
 
 export const config = { api: { bodyParser: { sizeLimit: "32kb" } } };
 
-function charLimit() {
-  const limit = Number(process.env.ARK_TTS_CHAR_LIMIT);
-  return Number.isFinite(limit) && limit > 0 ? limit : 20_000;
-}
-
 function charCount(text) {
   return [...text].length;
-}
-
-function isQuotaError(message, code) {
-  const text = `${code || ""} ${message || ""}`;
-  return /额度|配额|quota|exceed|insufficient|欠费|余额不足|用尽|耗尽|overdue|not enough credit|package.*exhaust|resource exhausted|out of credit/i.test(text);
 }
 
 function quotaPayload() {
@@ -34,9 +26,13 @@ function quotaPayload() {
 }
 
 function allowedOrigins() {
-  const origins = new Set(["https://seorin331-prog.github.io"]);
+  const origins = new Set([
+    "https://seorin331-prog.github.io",
+    "https://xiaoyuan-language.vercel.app",
+  ]);
   if (process.env.PUBLIC_SITE_ORIGIN) origins.add(process.env.PUBLIC_SITE_ORIGIN.replace(/\/$/, ""));
   if (process.env.VERCEL_URL) origins.add(`https://${process.env.VERCEL_URL}`);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) origins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
   return origins;
 }
 
@@ -51,10 +47,8 @@ function json(res, status, payload, origin) {
   res.end(JSON.stringify(payload));
 }
 
-function pickSpeaker(lang) {
-  if (lang === "ko") return SPEAKERS.ko;
-  if (lang === "zh") return SPEAKERS.zh;
-  return SPEAKERS.en;
+function pickSpeaker(lang, requested) {
+  return pickAllowedSpeaker(lang, requested, SPEAKERS);
 }
 
 function extractError(row) {
@@ -167,20 +161,27 @@ export default async function handler(req, res) {
   if (!text || text.length > MAX_TEXT) return json(res, 400, { error: "朗读文本为空或过长。" }, origin);
 
   const needed = charCount(text);
-  const limit = charLimit();
-  if (globalState.exhausted || globalState.used + needed > limit) {
+  const limit = readLimit(process.env.ARK_TTS_CHAR_LIMIT);
+  const decision = assessTtsQuota({
+    disabled: process.env.ARK_TTS_DISABLED === "1" || globalState.exhausted,
+    exhausted: globalState.exhausted,
+    used: globalState.used,
+    needed,
+    limit,
+  });
+  if (!decision.ok) {
     globalState.exhausted = true;
     return json(res, 402, quotaPayload(), origin);
   }
 
-  globalState.used += needed;
+  globalState.used = decision.used;
   try {
     const key = process.env.ARK_TTS_API_KEY || process.env.ARK_API_KEY;
     if (!key) {
       globalState.used = Math.max(0, globalState.used - needed);
       return json(res, 503, { error: "共享语音服务尚未配置。" }, origin);
     }
-    const audio = await synthesize(text, pickSpeaker(lang), key);
+    const audio = await synthesize(text, pickSpeaker(lang, body.speaker), key);
     res.statusCode = 200;
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Cache-Control", "no-store");
@@ -196,6 +197,6 @@ export default async function handler(req, res) {
       return json(res, 402, quotaPayload(), origin);
     }
     const status = error.status >= 400 && error.status < 600 ? error.status : 502;
-    return json(res, status, { error: "语音合成暂时不可用。", detail: String(error.message || error).slice(0, 240) }, origin);
+    return json(res, status, { error: publicError(error.message) }, origin);
   }
 }
