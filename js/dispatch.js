@@ -190,6 +190,11 @@ function readStory() {
 }
 
 export function onChange(el) {
+  if (el?.dataset?.act === "file-picked") {
+    const slot = el.dataset.name ? document.getElementById(el.dataset.name) : null;
+    if (slot) slot.textContent = el.files?.[0] ? `已选：${el.files[0].name} ✦` : "还没有选文件 ✦";
+    return;
+  }
   if (el?.dataset?.act === "story-lang") {
     ui.story.lang = el.value;
     ui.story.level = "";
@@ -315,6 +320,10 @@ function findWord(text) {
     const found = (lesson.words || []).find((word) => word.word === text);
     if (found) return found;
   }
+  for (const book of catalog.wordbooks || []) {
+    const found = book.words.find((word) => word.word === text);
+    if (found) return { ...found, lang: book.lang };
+  }
   return null;
 }
 
@@ -359,7 +368,7 @@ async function startShadow(el) {
   }
   const mic = await ensureMic();
   if (!mic.ok) {
-    if (box) box.innerHTML = `<p class="warn">${denialText(mic.reason)}</p><textarea id="shadow-fallback" placeholder="把你跟读的句子打在这里"></textarea><button type="button" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button>`;
+    if (box) box.innerHTML = `<div class="shadow-fallback"><p class="warn">${denialText(mic.reason)}</p><textarea id="shadow-fallback" rows="3" placeholder="在这里打下你听到的句子，小源来对照 ✦"></textarea><button type="button" class="primary" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button></div>`;
     return;
   }
   if (box) box.textContent = "先听，落后半拍再开口。";
@@ -371,7 +380,7 @@ async function startShadow(el) {
     }
     showShadowResult(el, result.text, result.said || "", result.seconds || 0);
   } catch (error) {
-    if (box) box.innerHTML = `<p class="warn">${error.message}</p><textarea id="shadow-fallback"></textarea><button type="button" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button>`;
+    if (box) box.innerHTML = `<div class="shadow-fallback"><p class="warn">${error.message}</p><textarea id="shadow-fallback" rows="3" placeholder="在这里打下你听到的句子，小源来对照 ✦"></textarea><button type="button" class="primary" data-act="shadow-submit" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">对照</button></div>`;
   }
 }
 
