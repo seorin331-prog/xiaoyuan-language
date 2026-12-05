@@ -1,13 +1,13 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { linksFor } from "./bits.js";
-import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, transcribeFile } from "./api.js";
+import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { parseCefr, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, openExplain, openLink, openWord, playSay, saveFromSheet } from "./sheets.js";
+import { closeSheet, fillExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { buildVocabPdf } from "./pdf.js";
@@ -62,6 +62,7 @@ async function run(act, el) {
   if (act === "close-sheet") return closeSheet();
   if (act === "word") return openWord(el.dataset.word, el.dataset.lang || state.activeLang, el.dataset.sentence || "", el.dataset.zh || "");
   if (act === "say" || act === "preview-voice") return playSay(act === "preview-voice" ? previewButton(el) : el);
+  if (act === "play-audio") return playAudioUrl(el.dataset.url);
   if (act === "save-word") return saveFromSheet(el);
   if (act === "ai-explain") return fillExplain(el.dataset.text, el.dataset.zh, el.dataset.lang);
   if (act === "link") return openLink(linksFor(el.dataset.piece, el.dataset.line)[Number(el.dataset.n)]);
@@ -802,24 +803,15 @@ async function saveImport() {
   const pasted = document.getElementById("import-text")?.value || "";
   const url = document.getElementById("import-url")?.value || "";
   if (!media && !textFile && !image && !pasted.trim() && !url.trim()) return toast("先选文件、粘贴文本，或放一个链接。");
-  // Link-only YouTube import: try to fetch the video's EN/KO subtitles
-  // and turn them into a listenable import, instead of just subscribing.
+  // Link-only YouTube import: try to fetch the video's subtitles in BOTH
+  // English and Korean (one may genuinely not exist — that is not an error),
+  // and make one import per language that succeeded.
   if (!media && !textFile && !image && !pasted.trim() && url.trim() && parseYouTubeId(url)) {
     if (status) status.textContent = "正在抓字幕…";
-    try {
-      const data = await fetchYouTubeTranscript(url, state.activeLang);
-      const langName = state.activeLang === "ko" ? "韩语" : "英语";
-      const lines = data.lines.map((line) => ({ speaker: "", text: line.text, zh: "", start: line.start }));
-      const id = uid("import");
-      const reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
-      state.imports.unshift({ id, title: `YouTube · ${data.videoId}`, lang: state.activeLang, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
-      save();
-      if (status) status.textContent = reason;
-      location.hash = `#/listen/${id}/0`;
-      return;
-    } catch (error) {
-      // No usable subtitles (or YouTube refused): keep the link as a
-      // subscription marked not connected, and say why on the page.
+    const settled = await Promise.allSettled([fetchYouTubeTranscript(url, "en"), fetchYouTubeTranscript(url, "ko")]);
+    const ok = settled.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    if (!ok.length) {
+      const error = settled.find((r) => r.status === "rejected")?.reason || new Error("没有抓到字幕。");
       state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: "YouTube", status: "not_connected", reason: error.message });
       save();
       if (status) status.textContent = error.message;
@@ -827,6 +819,23 @@ async function saveImport() {
       render();
       return;
     }
+    const created = [];
+    for (const data of ok) {
+      const langCode = data.lang === "ko" ? "ko" : "en";
+      const langName = langCode === "ko" ? "韩语" : "英语";
+      const lines = data.lines.map((line) => ({ speaker: "", text: line.text, zh: "", start: line.start }));
+      const id = uid("import");
+      const reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
+      state.imports.unshift({ id, title: `YouTube · ${data.videoId} · ${langName}`, lang: langCode, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
+      created.push({ id, lang: langCode });
+    }
+    save();
+    const message = summarizeTranscriptLanguages(ok.map((d) => (d.lang === "ko" ? "ko" : "en"))).message;
+    if (status) status.textContent = message;
+    toast(message);
+    const target = created.find((c) => c.lang === state.activeLang) || created[0];
+    location.hash = `#/listen/${target.id}/0`;
+    return;
   }
   let text = pasted;
   let reason = "可以播放和学习。";
@@ -887,17 +896,22 @@ async function transcribe() {
   const file = document.getElementById("media-file")?.files?.[0];
   const url = document.getElementById("import-url")?.value || "";
   // No audio file, but a YouTube link: fetch its subtitles into the box
-  // for review, the same as transcribing an audio file.
+  // for review, the same as transcribing an audio file. Tries both English
+  // and Korean; prefers the currently active language when both exist.
   if (!file && parseYouTubeId(url)) {
     if (status) status.textContent = "正在抓字幕…";
-    try {
-      const data = await fetchYouTubeTranscript(url, state.activeLang);
-      const box = document.getElementById("import-text");
-      if (box) box.value = data.lines.map((line) => line.text).join("\n");
-      if (status) status.textContent = "已抓到字幕。请看一遍再保存。";
-    } catch (error) {
-      if (status) status.textContent = `没有抓到字幕：${error.message}`;
+    const settled = await Promise.allSettled([fetchYouTubeTranscript(url, "en"), fetchYouTubeTranscript(url, "ko")]);
+    const ok = settled.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    if (!ok.length) {
+      const error = settled.find((r) => r.status === "rejected")?.reason;
+      if (status) status.textContent = `没有抓到字幕：${error?.message || "这个视频没有字幕。"}`;
+      return;
     }
+    const picked = ok.find((d) => d.lang === state.activeLang) || ok[0];
+    const box = document.getElementById("import-text");
+    if (box) box.value = picked.lines.map((line) => line.text).join("\n");
+    const summary = summarizeTranscriptLanguages(ok.map((d) => (d.lang === "ko" ? "ko" : "en")));
+    if (status) status.textContent = `已抓到${picked.lang === "ko" ? "韩语" : "英语"}字幕。${summary.missing.length ? `这个视频没有${summary.missing.join("、")}字幕。` : ""}请看一遍再保存。`;
     return;
   }
   if (status) status.textContent = "正在转写…";
