@@ -3,6 +3,9 @@
 // YouTube only serves *existing* caption tracks — a video with no EN/KO
 // subtitles cannot be transcribed this way, and YouTube sometimes refuses
 // datacenter IPs outright. Both cases are reported honestly as no_captions.
+// Fallback order: timedtext list/direct first, then the Innertube player API
+// (ANDROID client), which exposes the same caption tracks through a
+// different endpoint when timedtext is blocked for an IP.
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 6;
@@ -11,6 +14,8 @@ const buckets = new Map();
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 const TIMEDTEXT_HOSTS = ["https://video.google.com/timedtext", "https://www.youtube.com/api/timedtext"];
+const INNERTUBE_URL = "https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
+const INNERTUBE_UA = "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip";
 
 export const config = { api: { bodyParser: { sizeLimit: "32kb" } } };
 
@@ -74,6 +79,32 @@ export function pickTrack(tracks, lang) {
   if (!candidates.length) return null;
   const manual = candidates.find((track) => track.kind !== "asr");
   return manual || candidates[0];
+}
+
+// Innertube player response:
+// captions.playerCaptionsTracklistRenderer.captionTracks[] =
+// { baseUrl, languageCode: "en", kind: "asr" (auto-generated only), name: { simpleText: "English" } }
+export function parseInnertubeCaptionTracks(player) {
+  const raw = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+  return raw
+    .filter((track) => track && track.languageCode && track.baseUrl)
+    .map((track) => ({
+      lang_code: track.languageCode,
+      kind: track.kind || "",
+      name: track.name?.simpleText || "",
+      baseUrl: track.baseUrl,
+    }));
+}
+
+// json3 transcript: { events: [{ tStartMs: 500, segs: [{ utf8: "Hello" }] }] }
+export function parseJson3Transcript(data) {
+  const cues = [];
+  for (const event of data?.events || []) {
+    const text = decodeEntities((event.segs || []).map((seg) => seg.utf8 || "").join(""));
+    if (!text || /^\[.*\]$/.test(text)) continue; // [Music] / [Applause] noise
+    cues.push({ start: (Number(event.tStartMs) || 0) / 1000, text });
+  }
+  return cues;
 }
 
 // <transcript><text start="0.5" dur="2.1">Hello</text>...</transcript>
@@ -140,6 +171,47 @@ async function fetchTrackDirect(videoId, lang, asr) {
   return null;
 }
 
+async function fetchInnertubePlayer(videoId) {
+  const res = await fetch(INNERTUBE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "User-Agent": INNERTUBE_UA },
+    body: JSON.stringify({
+      context: { client: { clientName: "ANDROID", clientVersion: "19.09.37" } },
+      videoId,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) return null;
+  const player = await res.json();
+  if (player?.playabilityStatus?.status === "UNPLAYABLE") return null;
+  return player;
+}
+
+// Innertube fallback: same tracks as timedtext, reached through the
+// player API. Fetches the track as json3 first, then as plain XML.
+async function fetchInnertubeCaptions(videoId, lang) {
+  let player;
+  try {
+    player = await fetchInnertubePlayer(videoId);
+  } catch { return null; }
+  if (!player) return null;
+  const track = pickTrack(parseInnertubeCaptionTracks(player), lang);
+  if (!track) return null;
+  const separator = track.baseUrl.includes("?") ? "&" : "?";
+  try {
+    const json3 = await fetchText(`${track.baseUrl}${separator}fmt=json3`);
+    let cues = [];
+    try { cues = parseJson3Transcript(JSON.parse(json3 || "{}")); } catch { cues = []; }
+    if (cues.length) return { cues, track };
+  } catch { /* fall through to the XML form */ }
+  try {
+    const xml = await fetchText(track.baseUrl);
+    const cues = parseTranscriptXml(xml || "");
+    if (cues.length) return { cues, track };
+  } catch { /* no captions from this path */ }
+  return null;
+}
+
 export default async function handler(req, res) {
   const origin = req.headers.origin || "";
   const allowed = allowedOrigins();
@@ -191,6 +263,10 @@ export default async function handler(req, res) {
     // exists — try the track directly, manual first, then auto-generated.
     if (!fetched) fetched = await fetchTrackDirect(videoId, lang, false);
     if (!fetched) fetched = await fetchTrackDirect(videoId, lang, true);
+
+    // 3) timedtext is blocked from some datacenter IPs entirely — try the
+    // Innertube player API, which serves the same caption tracks.
+    if (!fetched) fetched = await fetchInnertubeCaptions(videoId, lang);
     if (!fetched) return json(res, 404, noCaptions, origin);
 
     const lines = mergeSentences(fetched.cues);
