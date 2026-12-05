@@ -155,3 +155,67 @@ h1, h2, h3, .title, .page-title { font-family: "ZCOOL KuaiLe", "Nunito", "Noto S
   .page-hero .scene { width: 48px; }
   .cards { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---- Cute UI pass (2026-12-06): softer, rounder, warmer. Appended as
+   overrides only — no layout, content, or map-slider logic changed. ---- */
+body {
+  background: linear-gradient(180deg, #FFF6E3 0%, #FDEEF0 55%, #FFF6E3 100%);
+}
+.card, .stat, .day, .hero, .sound, .modal, .vocab-study-card, .sentence,
+.line, .choice, .vocab-card, .question, .chat, .bubble {
+  border-radius: 22px;
+}
+.primary, a.primary, button.primary,
+.secondary, a.secondary, button.secondary {
+  border-radius: 999px;
+  padding: 12px 20px;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.primary:hover, .secondary:hover, .ghost:hover {
+  transform: translateY(-1px) scale(1.03);
+}
+.primary { background: linear-gradient(135deg, #B7E3C6, #A8D5BA); }
+.card, .stat, .module, .day {
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.card:hover, .stat:hover, .module:hover, .day:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 14px 28px #3d5a481f;
+}
+/* Sticker feel: soft dashed outline on day cards and module cards. */
+.day, .map-page .day {
+  border: 2px dashed #F6C9D4;
+}
+.module {
+  border: 2px dashed #CDEAD8;
+  border-radius: 22px;
+}
+.map-page .day.current {
+  border: 2px dashed #F9A8B8;
+  background: #FDEEF2;
+}
+.hero {
+  background: linear-gradient(135deg, #FDE8EE 0%, #FDEBD9 100%);
+  border-radius: 24px;
+  border: 2px dashed #F6C9D4;
+}
+.stats .stat:nth-child(1) { background: #FDEEF2; }
+.stats .stat:nth-child(2) { background: #E7F6EE; }
+.stats .stat:nth-child(3) { background: #FFF4CC; }
+.nav button { border-radius: 999px; }
+.nav button.active, .nav button:hover { background: #FDE8EE; }
+.modal { border-radius: 24px; }
+.modal-x { border-radius: 50%; }
+/* Xiaoyuan gets a soft halo so the new portrait pops. */
+.xiaoyuan {
+  filter: drop-shadow(0 6px 10px #3d5a481c);
+}
+.greet-avatar, .hero-art, .diary-title .xiaoyuan, .me-head .xiaoyuan {
+  background: radial-gradient(circle at 50% 55%, #FDE8EE 0%, #FDE8EE00 72%);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .stat, .module, .day, .primary, .secondary { transition: none; }
+  .card:hover, .stat:hover, .module:hover, .day:hover,
+  .primary:hover, .secondary:hover { transform: none; }
+}
