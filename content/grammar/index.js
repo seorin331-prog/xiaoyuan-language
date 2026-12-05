@@ -61,11 +61,26 @@ const DIARY_META = {
 };
 
 export function diaryGrammarEntries() {
+  // Diary items whose pattern already lives in the level files (the 90-day
+  // diary teaches the whole library) must NOT be re-added here, or the
+  // grammar page would list the same pattern twice. Only the diary-unique
+  // items (the 16 in DIARY_META) belong to the catalog. Dedupe by id so
+  // "an" / "want" (taught on diary days 15 / 27 and also in grammarExtras)
+  // appear once, keeping the diary day link.
+  const seen = new Set();
+  const dedupe = (list) =>
+    list.filter((entry) => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    });
   const fromDiary = diary.flatMap((day) =>
-    day.grammar.map((item) => ({ ...item, ...DIARY_META[item.id], day: day.day, scene: day.title })),
+    day.grammar
+      .filter((item) => DIARY_META[item.id])
+      .map((item) => ({ ...item, ...DIARY_META[item.id], day: day.day, scene: day.title })),
   );
   const fromExtras = grammarExtras.map((item) => ({ ...item, ...DIARY_META[item.id], day: null, scene: "" }));
-  return [...fromDiary, ...fromExtras];
+  return dedupe([...fromDiary, ...fromExtras]);
 }
 
 const cache = new Map();
