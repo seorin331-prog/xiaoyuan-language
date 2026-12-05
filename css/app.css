@@ -219,3 +219,19 @@ body {
   .card:hover, .stat:hover, .module:hover, .day:hover,
   .primary:hover, .secondary:hover { transform: none; }
 }
+
+/* ---- 2026-12-06: make module cards more compact (user: modules feel too big) ---- */
+.modules { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+.modules .module { grid-template-columns: 36px minmax(0, 1fr); gap: 7px; padding: 7px 9px; border-radius: 14px; min-height: 0; }
+.modules .module-art, .modules .module-art .scene { width: 36px; }
+.modules .module-copy b { font-size: 12px; line-height: 1.25; }
+.modules .module-copy small, .modules .module-copy em { font-size: 10px; line-height: 1.3; margin-top: 1px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.module, .scene-card { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 10px 12px; min-height: 0; }
+.module-art { width: 64px; }
+@media (max-width: 620px) {
+  .modules { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .modules .module { grid-template-columns: 32px minmax(0, 1fr); gap: 6px; padding: 6px 8px; }
+  .modules .module-art, .modules .module-art .scene { width: 32px; }
+  .module, .scene-card { grid-template-columns: 56px minmax(0, 1fr); }
+  .module-art { width: 56px; }
+}
