@@ -21,6 +21,8 @@ export const ui = {
   vocabIndex: 0,
   // Flip-card learn session: { bookId, lang, items, i, flipped, round, grades, done, total }
   learn: null,
+  // Fetched article preview on #/articles: { provider, source, title, lang, url, text }
+  articlePreview: null,
   // Test-first review session: { items, i, retry, done, total, correct, wrong }
   // item: { id, word, lang, meaning, example, kind, choices, picked, correct, graded }
   reviewSession: null,
