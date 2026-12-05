@@ -75,7 +75,7 @@ function home() {
     <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary" href="${href}">${action}</a></div><div class="hero-art">${scene(ko ? "diary" : "cup", dayNo)}</div></section>
     <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/7 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
-    ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="cards">${catalog.lessons.map((item, index) => `<a class="card scene-card" href="#/listen/${item.id}/0">${artCopy("cup", index, item.title, `${item.cefr} · ${item.theme} · 约 ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
+    ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="modules">${catalog.lessons.map((item, index) => `<a class="card module" href="#/listen/${item.id}/0">${artCopy("cup", index, item.title, `${item.cefr} · ${item.theme} · 约 ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
     <div class="section-head"><h3>我的生词本</h3><button type="button" class="ghost" data-go="#/vocab">查看全部 →</button></div>
     <div class="card">${preview.length ? preview.map((word) => `<button type="button" class="pill" data-act="word" data-word="${esc(word.word)}" data-lang="${lang()}">${esc(word.word)} · ${esc(word.meaning || "")}</button>`).join("　") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好。")}</div>`;
 }
@@ -303,7 +303,7 @@ function cafe(id) {
 }
 
 function radio() {
-  return page("韩语", "电台逐句精听", `<div class="page-hero">${scene("radio")}<p>一段一段听。点进去就是逐句精听。</p></div><div class="cards">${catalog.radios.map((item, index) => `<a class="card scene-card" href="#/source/${item.id}">${artCopy("radio", index, item.title, `${item.show} · ${item.level}`, item.summary)}</a>`).join("")}</div>`);
+  return page("韩语", "电台逐句精听", `<div class="page-hero">${scene("radio")}<p>一段一段听。点进去就是逐句精听。</p></div><div class="modules">${catalog.radios.map((item, index) => `<a class="card module" href="#/source/${item.id}">${artCopy("radio", index, item.title, `${item.show} · ${item.level}`, item.summary)}</a>`).join("")}</div>`);
 }
 
 function reading() {
@@ -341,7 +341,7 @@ function library(query) {
   const themes = ["全部", "daily", "travel", "work", "interview", "podcast"];
   const graded = query.get("graded") === "1";
   const items = catalog.lessons.filter((item) => (theme === "全部" || item.theme === theme) && `${item.title} ${item.summary}`.toLowerCase().includes(q));
-  return page("英语", graded ? "按 CEFR 选 i+1" : "听力库", `<div class="page-hero">${scene("library")}<p>学完一段后，首页会推荐高一小级的材料。韩语不使用 CEFR。</p></div><div class="bar">${themes.map((item) => `<a class="${item === theme ? "primary" : "secondary"}" href="#/library?theme=${encodeURIComponent(item)}">${esc(item === "全部" ? "全部" : item)}</a>`).join("")}<a class="${state.settings.view === "grid" ? "primary" : "secondary"}" href="#" data-act="toggle-view">${state.settings.view === "grid" ? "网格" : "列表"}</a></div><form class="bar" data-act="search-library"><input name="q" value="${esc(q)}" placeholder="搜索"></form><div class="${state.settings.view === "grid" ? "cards" : "list"}">${items.length ? items.map((item, index) => `<a class="card scene-card" href="#/source/${item.id}">${artCopy("cup", index, item.title, `${item.cefr} · ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("") : emptyState("library", "没有找到这段材料。换个词再搜一次。")}</div>`);
+  return page("英语", graded ? "按 CEFR 选 i+1" : "听力库", `<div class="page-hero">${scene("library")}<p>学完一段后，首页会推荐高一小级的材料。韩语不使用 CEFR。</p></div><div class="bar">${themes.map((item) => `<a class="${item === theme ? "primary" : "secondary"}" href="#/library?theme=${encodeURIComponent(item)}">${esc(item === "全部" ? "全部" : item)}</a>`).join("")}<a class="${state.settings.view === "grid" ? "primary" : "secondary"}" href="#" data-act="toggle-view">${state.settings.view === "grid" ? "网格" : "列表"}</a></div><form class="bar" data-act="search-library"><input name="q" value="${esc(q)}" placeholder="搜索"></form><div class="${state.settings.view === "grid" ? "modules" : "modules list-modules"}">${items.length ? items.map((item, index) => `<a class="card module" href="#/source/${item.id}">${artCopy("cup", index, item.title, `${item.cefr} · ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("") : emptyState("library", "没有找到这段材料。换个词再搜一次。")}</div>`);
 }
 
 function listen(id, query) {
@@ -396,12 +396,12 @@ function importer() {
 
 function drama() {
   const items = catalog.dramas.filter((item) => (item.lang || "en") === lang());
-  return page(lang() === "ko" ? "韩语剧集" : "英语剧集", "从情景喜剧到职场", `<div class="page-hero">${scene("drama")}<p>每一段都是一两分钟的精听，另有一个只计时的泛看。顺序是情景喜剧、生活，然后职场。</p></div><div class="cards">${items.map((item, index) => `<a class="card scene-card" href="#/source/${item.id}">${artCopy("drama", index, item.title, `${item.grade} · ${item.cefr || item.level}`, item.summary)}</a>`).join("")}</div>`);
+  return page(lang() === "ko" ? "韩语剧集" : "英语剧集", "从情景喜剧到职场", `<div class="page-hero">${scene("drama")}<p>每一段都是一两分钟的精听，另有一个只计时的泛看。顺序是情景喜剧、生活，然后职场。</p></div><div class="modules">${items.map((item, index) => `<a class="card module" href="#/source/${item.id}">${artCopy("drama", index, item.title, `${item.grade} · ${item.cefr || item.level}`, item.summary)}</a>`).join("")}</div>`);
 }
 
 function podcast() {
   const items = catalog.podcasts.filter((item) => item.lang === lang());
-  return page(lang() === "ko" ? "韩语播客" : "英语播客", "只练一小段", `<div class="page-hero">${scene("podcast")}<p>只练一小段，听完就可以离开。</p></div><div class="cards">${items.map((item, index) => `<article class="card scene-card">${artCopy("podcast", index, item.title, item.appleNote, "打开这一小段")}<a class="primary" href="#/source/${item.id}">打开</a></article>`).join("")}</div>`);
+  return page(lang() === "ko" ? "韩语播客" : "英语播客", "只练一小段", `<div class="page-hero">${scene("podcast")}<p>只练一小段，听完就可以离开。</p></div><div class="modules">${items.map((item, index) => `<a class="card module" href="#/source/${item.id}">${artCopy("podcast", index, item.title, item.appleNote, "打开这一小段")}</a>`).join("")}</div>`);
 }
 
 function passive() {

@@ -140,3 +140,18 @@ h1, h2, h3, .title, .page-title { font-family: "ZCOOL KuaiLe", "Nunito", "Noto S
 .pills .pill.wrong { background: #F9A8B8; }
 .pills .pill.omitted { background: #F5C542; }
 .pills .pill.extra { background: #fff0d7; }
+.page-hero { gap: 10px; margin-bottom: 10px; }
+.page-hero .scene { width: 64px; }
+.page-hero p { margin: 0; font-size: 13px; line-height: 1.45; }
+.modules.list-modules { grid-template-columns: 1fr; }
+.cards { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.cards > .card { min-width: 0; min-height: 0; padding: 8px 10px; border-radius: 14px; }
+.cards > .card h2 { font-size: 15px; margin: 0 0 4px; }
+.cards > .card b { font-size: 13px; }
+.cards > .card p, .cards > .card small, .cards > .card span { overflow-wrap: anywhere; }
+.cards > .card p { font-size: 12px; margin: 2px 0; }
+.cards > .card button, .cards > .card a { max-width: 100%; }
+@media (max-width: 620px) {
+  .page-hero .scene { width: 48px; }
+  .cards { grid-template-columns: 1fr 1fr; }
+}
