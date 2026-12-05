@@ -1,4 +1,4 @@
-import { askAI } from "./api.js";
+import { askAI, fetchEnglishDictionary, parseWordExplanation, wordExplanationPrompt } from "./api.js";
 import { xiaoyuan } from "./art.js";
 import { popSticker } from "./delight.js";
 import { speak } from "./audio.js";
@@ -36,45 +36,93 @@ export function openLink(link) {
     </div>`);
 }
 
+export function playAudioUrl(url) {
+  if (!url) return;
+  try {
+    const audio = new Audio(url);
+    audio.play().catch(() => toast("原声音频放不出来，试试朗读。"));
+  } catch {
+    toast("原声音频放不出来，试试朗读。");
+  }
+}
+
 export async function openWord(word, lang, sentence = "", zh = "") {
   const known = lookup(word, lang);
   const gloss = lang === "en" ? englishGloss(word) : null;
   const hits = relatedPhrases(sentence, phrasesIn(sentence, lang), word);
   const lines = lessonLines(sentence);
-  const other = lines.find((line) => line.text !== sentence && new RegExp(`\\b${String(word).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\b`, "i").test(line.text));
-  const meaning = known?.zh || known?.meaning || gloss?.zh || (zh ? `这句里：${zh}` : "");
-  const ipa = known?.ipa || known?.rom || gloss?.ipa || "";
-  const pos = known?.pos || gloss?.pos || "";
-  const example = known?.example && known.example !== sentence ? known.example : (other?.text || "");
-  const exampleZh = example === known?.example ? (known?.exampleZh || "") : (other?.zh || "");
+  const escapedWord = String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // \b only works for Latin words; Korean (and other non-ASCII) words need
+  // a plain substring match or the lesson sentence would never count.
+  const wordRe = /[A-Za-z]/.test(word) ? new RegExp(`\\b${escapedWord}\\b`, "i") : new RegExp(escapedWord);
+  const other = lines.find((line) => line.text !== sentence && wordRe.test(line.text));
+  const localMeaning = known?.zh || known?.meaning || gloss?.zh || "";
+  const localExample = known?.example && known.example !== sentence ? known.example : (other?.text || "");
+  const localExampleZh = localExample === known?.example ? (known?.exampleZh || "") : (other?.zh || "");
+  // detail is rendered, then enriched in place: local lexicon first, then
+  // dictionary API (English) and structured AI (both languages).
+  const detail = {
+    pos: known?.pos || gloss?.pos || "",
+    pron: known?.ipa || known?.rom || gloss?.ipa || "",
+    meaning: localMeaning,
+    examples: [],
+    audio: "",
+    loading: true,
+    error: "",
+  };
+  if (sentence && wordRe.test(sentence)) detail.examples.push({ text: sentence, zh: zh || "" });
+  if (localExample) detail.examples.push({ text: localExample, zh: localExampleZh || "" });
+  const saveMeaning = () => detail.meaning || (zh ? `这句里：${zh}` : "");
+  const saveExample = () => detail.examples.find((e) => e.text !== sentence)?.text || sentence || "";
   openSheet(`<header class="sheet-head"><h2>${esc(word)}</h2></header><div id="word-body"></div>`);
-  const body = document.getElementById("word-body");
-  if (!body) return;
-  if (!meaning && lang === "ko") body.innerHTML = "<p>正在查这个词…</p>";
-  let shown = meaning;
-  let note = "";
-  if (!shown && lang === "ko") {
-    try {
-      shown = await askAI(`用简体中文给中国学习者解释这个韩语词：“${word}”。给出词性、读音、中文意思、一个原创例句和例句翻译。如果句子是“${sentence}”，补一句语境义。要短。`, 280);
-    } catch (error) {
-      note = error.message;
-      shown = "词库里还没有这个词。";
-    }
-  }
-  if (!shown) shown = zh ? `这句里：${zh}` : "这句里先看整句的中文。";
-  if (!document.getElementById("word-body")) return;
-  document.getElementById("word-body").innerHTML = `<p class="ipa">${esc([ipa, pos].filter(Boolean).join(" · "))}</p>
-    <p>中文：${esc(shown).replaceAll("\n", "<br>")}</p>
+  const render = () => {
+    const body = document.getElementById("word-body");
+    if (!body) return;
+    const shown = saveMeaning();
+    body.innerHTML = `<p class="ipa">${esc([detail.pron, detail.pos].filter(Boolean).join(" · "))}</p>
+    ${detail.meaning ? `<p>中文：${esc(detail.meaning)}</p>` : detail.loading ? "<p>正在查这个词的详细解释…</p>" : `<p>中文：${esc(shown || "这句里先看整句的中文。")}</p>`}
     ${sentence ? `<p>课文原句：${esc(sentence)}${zh ? `<br>${esc(zh)}` : ""}</p>` : ""}
-    ${example ? `<p class="example">例句：${esc(example)}${exampleZh ? `<br>${esc(exampleZh)}` : ""}</p>` : ""}
+    ${detail.examples.length ? detail.examples.slice(0, 3).map((e, i) => `<p class="example">例句${i + 1}：${esc(e.text)}${e.zh ? `<br>${esc(e.zh)}` : ""}</p>`).join("") : ""}
     ${known?.collocation ? `<p>搭配：${esc(known.collocation)}</p>` : ""}
     ${hits.length ? `<p>这句里的短语：${hits.map((item) => `${esc(item.word)}（${esc(item.zh || item.meaning || "")}）`).join("、")}</p>` : ""}
-    ${note ? `<p class="warn">${esc(note)}</p>` : ""}
+    ${detail.error ? `<p class="warn">${esc(detail.error)}</p>` : ""}
     <div class="bar">
       <button type="button" class="secondary" data-act="say" data-text="${esc(word)}" data-lang="${lang}">朗读</button>
-      ${example ? `<button type="button" class="secondary" data-act="say" data-text="${esc(example)}" data-lang="${lang}">读例句</button>` : `<button type="button" class="secondary" data-act="say" data-text="${esc(sentence || word)}" data-lang="${lang}">读原句</button>`}
-      ${hasWord(lang, word) ? `<button type="button" class="secondary" data-act="remove-word" data-word="${esc(word)}" data-lang="${lang}">已收藏 · 移除</button>` : `<button type="button" class="primary" data-act="save-word" data-word="${esc(word)}" data-lang="${lang}" data-meaning="${esc(shown)}" data-pos="${esc(pos)}" data-ipa="${esc(ipa)}" data-example="${esc(sentence || example)}" data-sentence="${esc(sentence)}">加入生词本</button>`}
+      ${detail.audio ? `<button type="button" class="secondary" data-act="play-audio" data-url="${esc(detail.audio)}">听原声发音</button>` : ""}
+      ${detail.examples.length ? `<button type="button" class="secondary" data-act="say" data-text="${esc(detail.examples.find((e) => e.text !== sentence)?.text || sentence)}" data-lang="${lang}">读例句</button>` : ""}
+      ${hasWord(lang, word) ? `<button type="button" class="secondary" data-act="remove-word" data-word="${esc(word)}" data-lang="${lang}">已收藏 · 移除</button>` : `<button type="button" class="primary" data-act="save-word" data-word="${esc(word)}" data-lang="${lang}" data-meaning="${esc(shown)}" data-pos="${esc(detail.pos)}" data-ipa="${esc(detail.pron)}" data-example="${esc(saveExample())}" data-sentence="${esc(sentence)}">加入生词本</button>`}
     </div>`;
+  };
+  render();
+  try {
+    let dict = null;
+    if (lang === "en" && (!detail.meaning || !detail.pron || detail.examples.length < 2)) {
+      dict = await fetchEnglishDictionary(word);
+      if (dict) {
+        detail.pron = detail.pron || dict.phonetic;
+        detail.audio = dict.audio || "";
+      }
+    }
+    // Enrich with AI when the local entry is thin: no Chinese meaning, or
+    // fewer than 2 example sentences. Local meaning is never overwritten.
+    if (!detail.meaning || detail.examples.length < 2) {
+      const raw = await askAI(wordExplanationPrompt({ word, lang, sentence, zh, dict }), 420);
+      const parsed = parseWordExplanation(raw);
+      if (parsed.pos) detail.pos = detail.pos || parsed.pos;
+      if (parsed.pron) detail.pron = detail.pron || parsed.pron;
+      if (parsed.meaning) detail.meaning = detail.meaning || parsed.meaning;
+      for (const ex of parsed.examples) {
+        if (!detail.examples.some((e) => e.text === ex.text)) detail.examples.push(ex);
+      }
+      if (!parsed.meaning && !parsed.examples.length && !detail.meaning) {
+        detail.error = "详细解释没查到，先看课文里的意思。";
+      }
+    }
+  } catch (error) {
+    if (!detail.meaning) detail.error = error.message || "详细解释没查到，先看课文里的意思。";
+  }
+  detail.loading = false;
+  render();
 }
 
 export async function openExplain(line, lang) {
