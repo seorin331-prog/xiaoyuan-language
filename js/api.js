@@ -159,6 +159,86 @@ ${lang === "ko" ? "罗马音" : "音标"}：……
 例句2：<${language}原创例句> | <中文翻译>`;
 }
 
+// How many subtitle lines go into one AI translation request. 15 keeps the
+// Chinese output comfortably under the /api/ai 1200-token cap even for long
+// merged subtitle sentences.
+export const TRANSLATE_BATCH_SIZE = 15;
+
+export function splitBatches(items, size = TRANSLATE_BATCH_SIZE) {
+  const out = [];
+  for (let i = 0; i < (items || []).length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+// Prompt for translating one batch of subtitle lines. Source lines are
+// numbered in the prompt; the answer must come back numbered the same way,
+// exactly one Simplified Chinese translation per line, in order.
+export function translateBatchPrompt({ lang, lines }) {
+  const language = lang === "ko" ? "韩语" : "英语";
+  const numbered = lines.map((line, i) => `${i + 1}. ${line}`).join("\n");
+  return `把下面的${language}句子逐句翻译成自然的简体中文。每句只给一个译文，口语化，符合原意。严格按下面的格式返回，一行一个，不要多余文字，不要 markdown，不要解释，不要漏句，也不要多加句子：
+1. ……
+2. ……
+……
+${numbered}`;
+}
+
+// Parse a numbered translation answer into an array of exactly `count`
+// translations, aligned by number. Lines that are missing or unusable stay
+// "" so callers never attach a translation to the wrong sentence.
+export function parseTranslations(text, count) {
+  const out = Array.from({ length: count }, () => "");
+  const numbered = new Map();
+  const plain = [];
+  for (const raw of String(text || "").split(/\n+/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = line.match(/^(\d+)\s*[.、:：]\s*(.*)$/);
+    if (m) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= count && m[2].trim()) numbered.set(n, m[2].trim());
+    } else {
+      plain.push(line);
+    }
+  }
+  if (numbered.size) {
+    for (let i = 1; i <= count; i++) out[i - 1] = numbered.get(i) || "";
+    return out;
+  }
+  // No numbers at all: only trust the answer if it has exactly one line
+  // per source line, in order.
+  if (plain.length === count) return plain;
+  return out;
+}
+
+// Translate the zh-missing lines of `lines` (line objects with .text/.zh)
+// into Simplified Chinese via the shared /api/ai path, in batches. Fills
+// line.zh in place. A failed batch leaves those lines untranslated and
+// counts them in `failed` — it never blocks the rest. `onProgress(done,
+// total)` is called after every batch.
+export async function translateLines(lines, lang, onProgress) {
+  const missing = (lines || []).filter((line) => !(line.zh || "").trim() && (line.text || "").trim());
+  let translated = 0;
+  let failed = 0;
+  let done = 0;
+  const total = missing.length;
+  for (const batch of splitBatches(missing)) {
+    try {
+      const answer = await askAI(translateBatchPrompt({ lang, lines: batch.map((line) => line.text) }), 1100);
+      const parsed = parseTranslations(answer, batch.length);
+      batch.forEach((line, i) => {
+        if (parsed[i]) { line.zh = parsed[i]; translated += 1; }
+        else failed += 1;
+      });
+    } catch {
+      failed += batch.length;
+    }
+    done += batch.length;
+    if (onProgress) onProgress(done, total);
+  }
+  return { translated, failed, total };
+}
+
 // Which subtitle languages a YouTube fetch produced. `okLangs` is an array
 // of "en"/"ko" that succeeded. Pure helper so the message stays consistent.
 export function summarizeTranscriptLanguages(okLangs) {
