@@ -1,7 +1,7 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { loadedWordbooks, resetWordbookLoad, wordbookById } from "../content/wordbooks/index.js";
 import { linksFor } from "./bits.js";
-import { aiPracticePrompt, askAI, askMessages, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
+import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
@@ -156,6 +156,9 @@ async function run(act, el) {
   if (act === "replay") return replay(el.dataset.id);
   if (act === "gist") return gist(el);
   if (act === "save-import") return saveImport();
+  if (act === "fetch-article") return fetchArticle();
+  if (act === "article-listen") return createArticleImport(true);
+  if (act === "article-save") return createArticleImport(false);
   if (act === "transcribe") return transcribe();
   if (act === "generate") return generatePractice();
   if (act === "toggle-view") { state.settings.view = state.settings.view === "grid" ? "list" : "grid"; save(); return render(); }
@@ -1000,6 +1003,65 @@ function gist(el) {
   if (ok) state.stats.blindCorrect += 1;
   prog.gistOk = (piece.gist || []).every((_, index) => prog.gistPicks[index]);
   save();
+}
+
+// 文章库: paste an article URL, fetch its text through /api/article-text,
+// preview it, then turn it into a listening import (same LS100 path as a
+// pasted-text import, including the Chinese-translation step).
+async function fetchArticle() {
+  const status = document.getElementById("article-status");
+  const input = document.getElementById("article-url");
+  const url = input?.value || "";
+  if (!url.trim()) return toast("先粘贴一篇文章链接。");
+  if (status) status.textContent = "正在抓正文…";
+  try {
+    ui.articlePreview = await fetchArticleText(url);
+    if (status) status.textContent = "抓到正文了，先看一遍，再决定怎么学。";
+  } catch (error) {
+    ui.articlePreview = null;
+    if (status) status.textContent = error.message;
+    toast(error.message);
+  }
+  render();
+}
+
+async function createArticleImport(navigate) {
+  const preview = ui.articlePreview;
+  const status = document.getElementById("article-status");
+  if (!preview?.text) return toast("先抓一篇正文。");
+  const langCode = preview.lang === "ko" ? "ko" : "en";
+  const langName = langCode === "ko" ? "韩语" : "英语";
+  const sentences = String(preview.text).split(/(?<=[.!?。！？])\s+/).filter(Boolean).slice(0, 80);
+  const lines = sentences.map((sentence) => ({ speaker: "", text: sentence, zh: "" }));
+  if (status) status.textContent = "正在翻译中文…";
+  await translateLines(lines, langCode, (done, total) => {
+    if (status) status.textContent = `正在翻译中文 ${done}/${total}…`;
+  });
+  const id = uid("import");
+  const sourceName = preview.provider || preview.source || "文章";
+  state.imports.unshift({
+    id,
+    title: preview.title || sourceName,
+    lang: langCode,
+    status: "ready",
+    reason: `来自${sourceName}的文章正文，仅供自己学习。原文：${preview.url || ""}`,
+    lines,
+    mediaKey: "",
+    mediaKind: "",
+    cefr: "",
+    topic: "文章",
+    words: [],
+    gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }],
+  });
+  save();
+  ui.articlePreview = null;
+  if (navigate) {
+    toast("已抓到正文，开始精听。");
+    location.hash = `#/listen/${id}/0`;
+  } else {
+    toast("已收到我的文件，在导入页可以打开它。");
+    render();
+  }
 }
 
 async function saveImport() {
