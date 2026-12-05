@@ -87,6 +87,7 @@ export default async function handler(req, res) {
         max_tokens: maxTokens,
         temperature: 0.6,
         stream: false,
+        thinking: { type: "disabled" },
       }),
     });
     const result = await upstream.json().catch(() => ({}));
