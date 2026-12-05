@@ -334,7 +334,7 @@ body {
 .hero-cta::before { content: "⛵ "; }
 .hero-cta:hover { transform: translateY(-2px) scale(1.04); }
 /* Wordbook cards. */
-.wordbook-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wordbook-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; cursor: pointer; }
 .wordbook-card .word { font-size: 16px; padding: 0; }
 .wordbook-card small { color: #6d7b72; line-height: 1.6; }
 .wordbook-card p { margin: 2px 0; }
