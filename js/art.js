@@ -10,30 +10,50 @@ function boat(x, y, scale = 1) {
 }
 
 function head(expression) {
-  const blush = `<ellipse cx="68" cy="96" rx="8" ry="4.5" fill="#F9A8B8"/><ellipse cx="132" cy="96" rx="8" ry="4.5" fill="#F9A8B8"/>`;
-  const hair = `<path d="M52 86c2-46 30-66 48-66s46 20 48 66c-10-22-26-32-48-32s-38 10-48 32z" fill="#3D5A48"/>
-    <path d="M50 84c-4 30 8 48 18 54 2-22 4-40-2-54z" fill="#3D5A48"/>
-    <path d="M150 84c4 30-8 48-18 54-2-22-4-40 2-54z" fill="#3D5A48"/>
-    <path d="M64 74c10-10 20-8 26 2 8-12 20-14 32-2 6-18-14-30-30-30s-36 8-28 30z" fill="#3D5A48"/>
-    ${boat(132, 46, 0.85)}`;
+  // Cuter Xiaoyuan: chubbier round face, bigger eyes with highlights,
+  // bigger softer blush, rounded scalloped bangs, a little ahoge curl,
+  // and the paper boat kept as a hair clip on the right side.
+  // Layering matters: back hair goes behind the face, bangs on top.
+  const backHair = `<path d="M46 102C42 44 66 18 100 18c34 0 58 26 54 84-2 16-8 24-16 26l-76 0c-8-2-14-10-16-26z" fill="#46685A"/>
+    <path d="M54 88c-6 20-4 36 6 44 4-14 4-30 2-44z" fill="#46685A"/>
+    <path d="M146 88c6 20 4 36-6 44-4-14-4-30-2-44z" fill="#46685A"/>`;
+  const bangs = `<path d="M52 82C50 50 70 30 100 30c30 0 50 20 48 52-6-14-14-18-22-10-6-10-18-12-26-4-8-8-20-6-26 4-8-8-16-4-22 10z" fill="#46685A"/>
+    <path d="M62 44c10-8 22-12 34-10" fill="none" stroke="#7FA98E" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+    <path d="M100 26c-2-8 2-14 10-15" fill="none" stroke="#46685A" stroke-width="3.5" stroke-linecap="round"/>
+    ${boat(136, 42, 0.95)}<circle cx="128" cy="48" r="2.5" fill="#F9A8B8"/>`;
+  const blush = `<ellipse cx="66" cy="100" rx="11" ry="6.5" fill="#F9A8B8" opacity="0.75"/><ellipse cx="134" cy="100" rx="11" ry="6.5" fill="#F9A8B8" opacity="0.75"/><ellipse cx="66" cy="98" rx="5" ry="3" fill="#FBC4D0" opacity="0.8"/><ellipse cx="134" cy="98" rx="5" ry="3" fill="#FBC4D0" opacity="0.8"/>`;
+  const openEyes = `<ellipse cx="76" cy="86" rx="5.5" ry="7" fill="#3D5A48"/><ellipse cx="124" cy="86" rx="5.5" ry="7" fill="#3D5A48"/><circle cx="78" cy="83" r="2.2" fill="#fffdf8"/><circle cx="126" cy="83" r="2.2" fill="#fffdf8"/><circle cx="74" cy="88" r="1.2" fill="#fffdf8"/><circle cx="122" cy="88" r="1.2" fill="#fffdf8"/>`;
   const faces = {
-    happy: `${blush}<path d="M72 82c4 7 14 7 18 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/><path d="M110 82c4 7 14 7 18 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/><path d="M84 104c8 10 24 10 32 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/>`,
-    think: `${blush}<circle cx="78" cy="80" r="3.2" fill="#3D5A48"/><circle cx="122" cy="76" r="3.2" fill="#3D5A48"/><path d="M90 106h18" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/><circle cx="146" cy="112" r="8" fill="#F6D3B8"/>`,
-    cheer: `${blush}<circle cx="78" cy="82" r="3.4" fill="#3D5A48"/><circle cx="122" cy="82" r="3.4" fill="#3D5A48"/><path d="M84 102c8 12 24 12 32 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/>`,
-    celebrate: `${blush}<path d="M70 80c5 8 16 8 20 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/><path d="M110 80c5 8 16 8 20 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/><path d="M80 100c10 16 30 16 40 0" fill="none" stroke="#3D5A48" stroke-width="3.4" stroke-linecap="round"/>`,
+    happy: `${blush}<path d="M64 88c5 9 15 9 20 0" fill="none" stroke="#3D5A48" stroke-width="3.4" stroke-linecap="round"/><path d="M116 88c5 9 15 9 20 0" fill="none" stroke="#3D5A48" stroke-width="3.4" stroke-linecap="round"/><path d="M82 106c8 11 28 11 36 0" fill="none" stroke="#3D5A48" stroke-width="3.4" stroke-linecap="round"/>`,
+    think: `${blush}${openEyes}<path d="M92 108c6 4 10 4 16 0" fill="none" stroke="#3D5A48" stroke-width="3.2" stroke-linecap="round"/><circle cx="146" cy="112" r="9" fill="#FADCC0"/><circle cx="146" cy="112" r="9" fill="none" stroke="#E8B98F" stroke-width="1.5"/>`,
+    cheer: `${blush}${openEyes}<ellipse cx="100" cy="110" rx="9" ry="7.5" fill="#C96A6A"/><ellipse cx="100" cy="113" rx="5" ry="3.5" fill="#F9A8B8"/>`,
+    celebrate: `${blush}<path d="M64 86c5 9 15 9 20 0" fill="none" stroke="#3D5A48" stroke-width="3.4" stroke-linecap="round"/><path d="M116 86c5 9 15 9 20 0" fill="none" stroke="#3D5A48" stroke-width="3.4" stroke-linecap="round"/><ellipse cx="100" cy="108" rx="10" ry="8" fill="#C96A6A"/><ellipse cx="100" cy="111" rx="5.5" ry="3.5" fill="#F9A8B8"/>`,
   };
-  return `<circle cx="100" cy="84" r="48" fill="#F6D3B8"/>${hair}${faces[expression] || faces.happy}`;
+  const inner = `${backHair}<circle cx="100" cy="88" r="52" fill="#FADCC0"/>${bangs}${faces[expression] || faces.happy}`;
+  // Think tilts her head a little, like she's puzzling something out.
+  if (expression === "think") return `<g transform="rotate(-6 100 88)">${inner}</g>`;
+  return inner;
 }
 
 function body(expression) {
-  const sweater = `<path d="M46 132c10-20 26-30 54-30s44 10 54 30l14 78H32z" fill="#A8D5BA"/><path d="M78 108h44c10 12 10 26 0 40H78c-10-14-10-28 0-40z" fill="#fffdf8"/>`;
+  // Cuter sweater: puffier rounded body, soft rounded collar,
+  // a little pink heart on the chest and two round buttons.
+  const sweater = `<path d="M44 140c6-20 28-32 56-32s50 12 56 32l6 66c0 6-4 10-10 10H48c-6 0-10-4-10-10z" fill="#A8D5BA"/>
+    <path d="M44 140c6-20 28-32 56-32s50 12 56 32" fill="none" stroke="#8FBFA2" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+    <ellipse cx="100" cy="140" rx="28" ry="10" fill="#FFFDF8"/>
+    <path d="M100 174c-8-8-16-14-16-20 0-6 6-8 11-5 2 2 4 4 5 6 1-2 3-4 5-6 5-3 11-1 11 5 0 6-8 12-16 20z" fill="#F9A8B8"/>
+    <circle cx="100" cy="192" r="3.5" fill="#FFFDF8"/><circle cx="100" cy="206" r="3.5" fill="#FFFDF8"/>`;
+  const armDownLeft = `<path d="M48 142c-14 8-18 28-12 46 3 8 13 8 15 0 2-14 4-28 9-38z" fill="#A8D5BA"/><circle cx="40" cy="192" r="10" fill="#FADCC0"/>`;
+  const armDownRight = `<path d="M152 142c14 8 18 28 12 46-3 8-13 8-15 0-2-14-4-28-9-38z" fill="#A8D5BA"/><circle cx="160" cy="192" r="10" fill="#FADCC0"/>`;
+  const armUpLeft = `<path d="M48 140c-16-16-22-36-18-52 2-8 12-8 14 0 3 14 8 28 16 38z" fill="#A8D5BA"/><circle cx="32" cy="82" r="10" fill="#FADCC0"/>`;
+  const armUpRight = `<path d="M152 140c16-16 22-36 18-52-2-8-12-8-14 0-3 14-8 28-16 38z" fill="#A8D5BA"/><circle cx="168" cy="82" r="10" fill="#FADCC0"/>`;
   if (expression === "cheer") {
-    return `${sweater}<path d="M48 146c-18 10-24 32-16 50 10 2 18-8 20-22 3-16 2-24-4-28z" fill="#F6D3B8"/><path d="M150 128c18-28 36-30 40-14 4 14-8 28-24 30-14 2-22-4-16-16z" fill="#F6D3B8"/>`;
+    return `${sweater}${armDownLeft}${armUpRight}<path d="M176 52l3 6 6 1-5 4 2 6-6-3-6 3 2-6-5-4 6-1z" fill="#F5C542"/>`;
   }
   if (expression === "celebrate") {
-    return `${sweater}<path d="M42 120c-20-24-36-18-34-4 4 16 18 22 32 12 8-6 8-8 2-8z" fill="#F6D3B8"/><path d="M158 120c20-24 36-18 34-4-4 16-18 22-32 12-8-6-8-8-2-8z" fill="#F6D3B8"/>${boat(28, 36, 0.7)}${boat(176, 42, 0.6)}<path d="M24 78l4 8 8 2-6 5 2 8-8-4-8 4 2-8-6-5 8-2z" fill="#F5C542"/><path d="M176 86l3 6 6 1-5 4 2 6-6-3-6 3 2-6-5-4 6-1z" fill="#F9A8B8"/>`;
+    return `${sweater}${armUpLeft}${armUpRight}${boat(28, 36, 0.7)}${boat(176, 42, 0.6)}<path d="M24 78l4 8 8 2-6 5 2 8-8-4-8 4 2-8-6-5 8-2z" fill="#F5C542"/><path d="M176 86l3 6 6 1-5 4 2 6-6-3-6 3 2-6-5-4 6-1z" fill="#F9A8B8"/><circle cx="14" cy="60" r="3" fill="#F9A8B8"/><circle cx="188" cy="58" r="3" fill="#A8D5BA"/><circle cx="188" cy="110" r="3" fill="#F5C542"/>`;
   }
-  return `${sweater}<path d="M44 146c-16 8-20 30-12 46 10 2 16-8 18-20 2-14 2-22-6-26z" fill="#F6D3B8"/><path d="M156 146c16 8 20 30 12 46-10 2-16-8-18-20-2-14-2-22 6-26z" fill="#F6D3B8"/>`;
+  return `${sweater}${armDownLeft}${armDownRight}`;
 }
 
 export function xiaoyuan(expression = "happy", label = "") {
