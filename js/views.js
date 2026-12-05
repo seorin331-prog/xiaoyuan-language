@@ -292,7 +292,7 @@ function owl(query) {
 }
 
 function cafe(id) {
-  if (!id) return page("韩语", "咖啡馆", `<div class="page-hero">${scene("cafe")}<p>前 7 天各有一个对应场景，另外还有一批能直接开口的日常情景。AI 扮演对方，结束时给纠正、更自然的说法，并可以收词。</p></div><div class="cards">${catalog.scenes.map((item, index) => `<a class="card scene-card" href="#/cafe/${item.id}">${artCopy("cafe", index, item.title, `${item.role} · ${item.level}${item.day ? ` · 第 ${item.day} 天` : ""}`, item.goal)}</a>`).join("")}</div>`);
+  if (!id) return page("韩语", "咖啡馆", `<div class="page-hero">${scene("cafe")}<p>前 7 天各有一个对应场景，另外还有一批能直接开口的日常情景。AI 扮演对方，结束时给纠正、更自然的说法，并可以收词。</p></div><div class="modules">${catalog.scenes.map((item, index) => `<a class="card module" href="#/cafe/${item.id}">${artCopy("cafe", index, item.title, `${item.role} · ${item.level}${item.day ? ` · 第 ${item.day} 天` : ""}`, item.goal)}</a>`).join("")}</div>`);
   const item = sceneById(id);
   if (!item) return page("咖啡馆", "没有这个场景", `<a href="#/cafe">返回</a>`);
   if (ui.chatScene !== id) {
