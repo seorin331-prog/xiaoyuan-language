@@ -23,8 +23,9 @@ function route() {
 function crumb(name) {
   return {
     "": "今日首页",
-    study: "学习模块",
+    study: "背词计划",
     modules: "学习模块",
+    learn: "今天的新词",
     hangul: "韩语40音",
     diary: "小源的韩语日记",
     vocab: "我的生词本",
@@ -57,11 +58,11 @@ function ensureShell() {
 function paintChrome() {
   const ko = state.activeLang !== "en";
   const items = ko
-    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["hangul", "가", "韩语40音"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的生词本"], ["review", "↻", "间隔复习"], ["study", "✦", "学习模块"]]
-    : [["", "⌂", "今日首页"], ["library", "◖", "听力内容库"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的词句"], ["review", "↻", "间隔复习"], ["study", "✦", "学习模块"]];
+    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["hangul", "가", "韩语40音"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的生词本"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]]
+    : [["", "⌂", "今日首页"], ["library", "◖", "听力内容库"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的词句"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]];
   const current = route().parts[0] || "";
   document.getElementById("nav-label").textContent = ko ? "韩语 · 小源的90天日记" : "英语 · 用真实内容精听";
-  document.getElementById("nav").innerHTML = items.map(([id, icon, label]) => `<button type="button" data-go="#/${id}" class="${current === id || (id === "study" && current === "modules") ? "active" : ""}"><span class="ico">${icon}</span><span class="label">${label}</span></button>`).join("");
+  document.getElementById("nav").innerHTML = items.map(([id, icon, label]) => `<button type="button" data-go="#/${id}" class="${current === id || (id === "study" && current === "learn") ? "active" : ""}"><span class="ico">${icon}</span><span class="label">${label}</span></button>`).join("");
   document.querySelectorAll("[data-set-lang]").forEach((button) => button.classList.toggle("on", button.dataset.setLang === state.activeLang));
   const dates = state.checkins.map((item) => item.date);
   const today = dayKey();
@@ -139,6 +140,7 @@ function setLearningLang(next) {
 }
 
 document.body.addEventListener("click", (event) => {
+  if (swipeMoved) { swipeMoved = false; return; }
   if (event.target.classList?.contains("modal-bg")) { closeSheet(); return; }
   const langButton = event.target.closest("[data-set-lang]");
   if (langButton) { setLearningLang(langButton.dataset.setLang); return; }
@@ -151,8 +153,28 @@ document.body.addEventListener("click", (event) => {
 });
 
 document.body.addEventListener("change", (event) => {
-  if (event.target?.dataset?.act || event.target?.id === "progress-file" || event.target?.id === "word-search") onChange(event.target);
+  if (event.target?.dataset?.act || event.target?.dataset?.planDate || event.target?.id === "progress-file" || event.target?.id === "word-search") onChange(event.target);
 });
+
+// Learn-card swipe: a horizontal swipe on a [data-learn-swipe] card moves
+// to the next/previous card, same as the on-screen buttons. The click that
+// follows a swipe is swallowed so the card does not flip right after moving.
+let swipeX = null;
+let swipeMoved = false;
+document.body.addEventListener("touchstart", (event) => {
+  if (!event.target.closest?.("[data-learn-swipe]")) return;
+  swipeX = event.changedTouches[0].clientX;
+}, { passive: true });
+document.body.addEventListener("touchend", (event) => {
+  if (swipeX === null) return;
+  const dx = event.changedTouches[0].clientX - swipeX;
+  swipeX = null;
+  const card = event.target.closest?.("[data-learn-swipe]");
+  if (!card || Math.abs(dx) < 40) return;
+  swipeMoved = true;
+  setTimeout(() => { swipeMoved = false; }, 350);
+  dispatch("learn-move", { dataset: { dir: dx < 0 ? "1" : "-1" } }, event);
+}, { passive: true });
 
 document.body.addEventListener("submit", (event) => {
   if (event.target?.dataset?.act !== "search-library") return;
@@ -167,7 +189,7 @@ draw();
 setInterval(() => {
   if (document.hidden) return;
   const name = route().parts[0] || "";
-  if (["diary", "listen", "hangul", "review", "practice", "cafe", "radio", "podcast", "drama", "grammar", "reading", "shop", "story"].includes(name)) {
+  if (["diary", "listen", "hangul", "review", "practice", "cafe", "radio", "podcast", "drama", "grammar", "reading", "shop", "story", "learn"].includes(name)) {
     state.stats.studyMs += 15000;
     save();
   }
