@@ -1,6 +1,6 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { linksFor } from "./bits.js";
-import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile } from "./api.js";
+import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
@@ -17,6 +17,7 @@ import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, u
 let render = () => {};
 let shadowMode = "lag";
 let extensiveTimer = 0;
+let fillingZhId = "";
 
 // Import page drag-and-drop: dropping audio/video onto the dropzone fills the
 // hidden file input, so the existing 保存到资料库 flow picks it up unchanged.
@@ -115,6 +116,7 @@ async function run(act, el) {
   if (act === "merge") return mergeLine(Number(el.dataset.i));
   if (act === "split") return splitLine(Number(el.dataset.i));
   if (act === "resegment") return resegment();
+  if (act === "fill-zh") return fillMissingZh(el.dataset.id);
   if (act === "export-srt") return exportLines("srt");
   if (act === "export-txt") return exportLines("txt");
   if (act === "ls-done") return finishLs(el.dataset.id, Number(el.dataset.step));
@@ -741,6 +743,33 @@ async function resegment() {
   }
 }
 
+// Fill in the missing Simplified Chinese translations for the current piece
+// (e.g. an older YouTube import whose lines were saved with zh: ""). Only
+// lines without zh are sent, in batches; a failed batch leaves those lines
+// untranslated and says so instead of failing the whole run.
+async function fillMissingZh(id) {
+  if (fillingZhId) return toast("正在补翻译，别急。");
+  const piece = loadPiece(id);
+  if (!piece?.lines?.length) return toast("没有找到这段材料。");
+  const lines = ensureEdits(piece);
+  const missing = lines.filter((line) => !(line.zh || "").trim() && (line.text || "").trim());
+  if (!missing.length) return toast("中文翻译已经齐了。");
+  const status = document.getElementById("player-status");
+  fillingZhId = id;
+  try {
+    if (status) status.textContent = `正在补翻译 0/${missing.length}…`;
+    const result = await translateLines(lines, piece.lang || "en", (done, total) => {
+      if (status) status.textContent = `正在补翻译 ${done}/${total}…`;
+    });
+    save();
+    render();
+    if (result.failed > 0) toast(`补好了 ${result.translated}/${result.total} 句，${result.failed} 句没补上，可以再点一次试试。`);
+    else toast(`中文翻译补好了，共 ${result.translated} 句。`);
+  } finally {
+    fillingZhId = "";
+  }
+}
+
 function exportLines(kind) {
   const piece = currentPiece();
   if (!piece) return;
@@ -824,8 +853,17 @@ async function saveImport() {
       const langCode = data.lang === "ko" ? "ko" : "en";
       const langName = langCode === "ko" ? "韩语" : "英语";
       const lines = data.lines.map((line) => ({ speaker: "", text: line.text, zh: "", start: line.start }));
+      // Translate the subtitles to Simplified Chinese now, so 双语 mode has
+      // something to show. A failed batch leaves those lines untranslated
+      // (they can be filled later from the listening page) and never blocks
+      // the import.
+      if (status) status.textContent = `正在翻译${langName}字幕中文…`;
+      const result = await translateLines(lines, langCode, (done, total) => {
+        if (status) status.textContent = `正在翻译${langName}字幕中文 ${done}/${total}…`;
+      });
       const id = uid("import");
-      const reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
+      let reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
+      if (result.failed > 0) reason += `中文翻译补了 ${result.translated}/${result.total} 句，剩下的可以在精听页点“补中文翻译”。`;
       state.imports.unshift({ id, title: `YouTube · ${data.videoId} · ${langName}`, lang: langCode, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
       created.push({ id, lang: langCode });
     }
