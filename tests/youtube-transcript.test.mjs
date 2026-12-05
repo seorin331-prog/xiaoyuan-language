@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeSentences, parseTrackList, parseTranscriptXml, parseYouTubeId, pickTrack } from "../api/youtube-transcript.js";
+import { mergeSentences, parseInnertubeCaptionTracks, parseJson3Transcript, parseTrackList, parseTranscriptXml, parseYouTubeId, pickTrack } from "../api/youtube-transcript.js";
 
 test("youtube ids are parsed from every link shape", () => {
   assert.equal(parseYouTubeId("https://youtu.be/-C3M4OBabU8?si=UFf8qOFlqQZ2nnXA"), "-C3M4OBabU8");
@@ -21,6 +21,50 @@ test("track list prefers manual captions over auto-generated", () => {
   assert.equal(pickTrack(tracks, "ja"), null);
   const autoOnly = parseTrackList(`<transcript_list><track id="0" name="" lang_code="ko" kind="asr"/></transcript_list>`);
   assert.equal(pickTrack(autoOnly, "ko").kind, "asr");
+});
+
+test("innertube caption tracks parse and prefer manual over auto-generated", () => {
+  const player = {
+    captions: {
+      playerCaptionsTracklistRenderer: {
+        captionTracks: [
+          { baseUrl: "https://example.com/en-asr?x=1", languageCode: "en", kind: "asr", name: { simpleText: "English (auto-generated)" } },
+          { baseUrl: "https://example.com/en-manual?x=1", languageCode: "en", name: { simpleText: "English" } },
+          { baseUrl: "https://example.com/ko?x=1", languageCode: "ko", name: { simpleText: "한국어" } },
+          { languageCode: "ja" }, // no baseUrl — dropped
+        ],
+      },
+    },
+  };
+  const tracks = parseInnertubeCaptionTracks(player);
+  assert.equal(tracks.length, 3);
+  assert.equal(tracks[0].kind, "asr");
+  assert.equal(tracks[1].name, "English");
+  assert.equal(pickTrack(tracks, "en").kind, "");
+  assert.equal(pickTrack(tracks, "ko").lang_code, "ko");
+  assert.equal(pickTrack(tracks, "ja"), null);
+  assert.deepEqual(parseInnertubeCaptionTracks({}), []);
+  assert.deepEqual(parseInnertubeCaptionTracks(null), []);
+});
+
+test("json3 transcript parses cues, drops music cues, merges into sentences", () => {
+  const data = {
+    events: [
+      { tStartMs: 500, segs: [{ utf8: "[Music]" }] },
+      { tStartMs: 1000, segs: [{ utf8: "Hello " }, { utf8: "&amp; welcome" }] },
+      { tStartMs: 3000, segs: [{ utf8: "to the show." }] },
+      { tStartMs: 5000, segs: [{ utf8: "Let's go!" }] },
+      { tStartMs: 7000, segs: [] },
+    ],
+  };
+  const cues = parseJson3Transcript(data);
+  assert.equal(cues.length, 3);
+  assert.equal(cues[0].text, "Hello & welcome");
+  assert.equal(cues[0].start, 1);
+  const lines = mergeSentences(cues);
+  assert.deepEqual(lines.map((line) => line.text), ["Hello & welcome to the show.", "Let's go!"]);
+  assert.deepEqual(parseJson3Transcript({}), []);
+  assert.deepEqual(parseJson3Transcript(null), []);
 });
 
 test("caption xml decodes entities, drops music cues, merges into sentences", () => {
