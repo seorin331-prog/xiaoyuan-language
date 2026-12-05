@@ -396,7 +396,7 @@ function importer() {
         <section class="card import-card">
           <h3>📂 上传自己的素材</h3>
           <p class="sub">本地文件都留在这台设备上，不会上传到别处。</p>
-          <label class="dropzone" id="import-dropzone" for="media-file"><span class="dropzone-icon">🎧</span><b>把音频或视频拖到这里，或点一下选择文件</b><small id="dropzone-hint">MP3 / WAV / AAC / M4A 可以自动转写（2.5 MB 以内）；视频可以播放，相册视频也一样从这里传</small><input id="media-file" type="file" accept="audio/*,video/*"></label>
+          <label class="dropzone" id="import-dropzone" for="media-file"><span class="dropzone-icon">🎧</span><b>把音频或视频拖到这里，或点一下选择文件</b><small id="dropzone-hint">MP3 / WAV / AAC / M4A 可自动转写（2.5 MB 以内）· 视频可播放</small><input id="media-file" type="file" accept="audio/*,video/*"></label>
           <label class="field-label" for="text-file">文本、字幕或 EPUB</label>
           <input id="text-file" type="file" accept=".txt,.srt,.vtt,.epub,text/plain">
           <small class="field-hint">TXT / SRT / VTT / EPUB，EPUB 会自动抽出章节文字。</small>
