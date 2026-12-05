@@ -32,16 +32,17 @@ test("hangul has 21 vowels and 19 consonants", () => {
   for (const item of catalog.spellingQuiz) assert.ok(item.choices.includes(item.answer));
 });
 
-test("korean diary is a closed 7-day six-step loop and days 8-90 stay locked titles", () => {
-  assert.equal(catalog.diary.length, 7);
-  assert.equal(catalog.dayTitles.length, 91);
+test("korean diary days are complete six-step lessons", () => {
+  assert.ok(catalog.diary.length >= 7);
+  assert.equal(catalog.dayTitles.length, catalog.diary.length + 1);
   catalog.diary.forEach((day, index) => {
     assert.equal(day.day, index + 1);
+    assert.equal(day.level, Math.ceil(day.day / 15));
     assert.equal(catalog.dayTitles[day.day], day.title);
     assert.ok(day.story.length > 40);
-    assert.ok(day.words.length >= 5 && day.words.length <= 10);
-    assert.ok(day.lines.length >= 6);
-    assert.ok(day.grammar.length >= 1 && day.grammar.length <= 2);
+    assert.equal(day.words.length, 12);
+    assert.ok(day.lines.length >= 14);
+    assert.ok(day.grammar.length >= 4);
     day.grammar.forEach((item) => {
       assert.equal(item.examples.length, 3);
       assert.equal(item.drill.choices.length, 3);
@@ -49,7 +50,6 @@ test("korean diary is a closed 7-day six-step loop and days 8-90 stay locked tit
     assert.ok(day.keyLines.length >= 1);
     assert.ok(catalog.scenes.some((scene) => scene.id === day.cafe && scene.day === day.day));
   });
-  assert.equal(catalog.dayTitles.slice(8).length, 83);
 });
 
 test("english path has a week of original lessons plus drama and podcasts", () => {
@@ -65,7 +65,7 @@ test("english path has a week of original lessons plus drama and podcasts", () =
   assert.deepEqual(catalog.dramas.filter((item) => item.lang === "en").map((item) => item.grade), ["sitcom", "life", "work"]);
   assert.ok(catalog.podcasts.some((item) => item.lang === "en" && item.appleNote.includes("iOS 17.4")));
   assert.ok(catalog.podcasts.some((item) => item.lang === "ko" && item.appleNote.includes("不要")));
-  assert.equal(catalog.scenes.length, 35);
+  assert.ok(catalog.scenes.length >= 35);
   assert.equal(catalog.examBank.topik.questions.length, 2);
 });
 
