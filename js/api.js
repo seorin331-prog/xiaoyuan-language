@@ -270,6 +270,59 @@ export async function translateLines(lines, lang, onProgress) {
   return { translated, failed, total };
 }
 
+// Grammar explanation: strict-format prompt + parser, mirroring the word
+// explanation. The AI answers in Simplified Chinese with Korean examples:
+// when to use it, conjugation changes, the closest similar grammar and how
+// they differ (one example each), two new example sentences with
+// translations, and one small multiple-choice question.
+export function grammarExplanationPrompt(entry) {
+  const examples = (entry.examples || [])
+    .slice(0, 2)
+    .map((example) => `${example.ko}（${example.zh}）`)
+    .join("；");
+  return `用简体中文给中国学习者讲解这个韩语语法：“${entry.title}”（${entry.meaning}）。结构：${entry.structure}。接续提示：${entry.attach}。例句：${examples}。请严格按下面格式返回，不要多余文字，不要 markdown：\n【什么时候用】一两句话讲清使用场景\n【接续变化】讲清接在动词、形容词、名词后面时怎么变，有收音没收音怎么分\n【容易混的语法】最接近的一个语法：<语法> — 差别一句话。这个语法例句：<韩语> | <中文>；本语法例句：<韩语> | <中文>\n【新例句】例句1：<韩语原创例句> | <中文翻译>\n例句2：<韩语原创例句> | <中文翻译>\n【小测一题】题目：<一句话> 选项：A. …… B. …… C. …… 答案：<字母>`;
+}
+
+export function parseGrammarExplanation(text) {
+  const out = { when: "", attach: "", similar: "", examples: [], quiz: null };
+  const clean = String(text || "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\*\*/g, "");
+  const parts = clean.split(/(?=【[^】]{1,12}】)/).map((part) => part.trim()).filter(Boolean);
+  for (const part of parts) {
+    const head = part.match(/^【([^】]{1,12})】/);
+    const title = head ? head[1] : "";
+    const body = (head ? part.slice(head[0].length) : part).trim();
+    const lines = body.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    if (title === "什么时候用") out.when = lines.join(" ");
+    else if (title === "接续变化") out.attach = lines.join(" ");
+    else if (title === "容易混的语法") out.similar = lines.join(" ");
+    else if (title === "新例句") {
+      for (const line of lines) {
+        const m = line.match(/^例句\s*[12]?\s*[：:]\s*(.*)$/);
+        const value = (m ? m[1] : line).trim().replace(/[<>]/g, "");
+        const [t, z] = value.split("|").map((x) => x.trim());
+        if (t) out.examples.push({ text: t, zh: z || "" });
+      }
+    } else if (title === "小测一题") {
+      const joined = lines.join(" ");
+      const q = joined.match(/题目\s*[：:]\s*(.+?)\s*选项\s*[：:]/);
+      const opts = joined.match(/选项\s*[：:]\s*(.+?)\s*答案\s*[：:]/);
+      const ans = joined.match(/答案\s*[：:]\s*([A-C])/);
+      if (q || opts || ans) {
+        out.quiz = {
+          question: q ? q[1].trim() : "",
+          options: opts
+            ? opts[1].split(/\s*(?=[A-C][.、]\s*)/).map((x) => x.trim()).filter(Boolean)
+            : [],
+          answer: ans ? ans[1] : "",
+        };
+      }
+    }
+  }
+  return out;
+}
+
 // Which subtitle languages a YouTube fetch produced. `okLangs` is an array
 // of "en"/"ko" that succeeded. Pure helper so the message stays consistent.
 export function summarizeTranscriptLanguages(okLangs) {
