@@ -99,8 +99,6 @@ test("review intervals and lesson gates", () => {
   assert.equal(word.unstable, true);
   assert.equal(streakFrom(["2026-01-03", "2026-01-02", "2026-01-01"], "2026-01-03"), 3);
   const state = { hangul: { passed: false }, diaryDays: {} };
-  assert.equal(dayUnlocked(state, 1), false);
-  state.hangul.passed = true;
   assert.equal(dayUnlocked(state, 1), true);
   assert.equal(dayUnlocked(state, 2), false);
   assert.equal(lessonDone({ steps: [0, 1, 2] }), false);
