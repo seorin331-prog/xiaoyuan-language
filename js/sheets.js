@@ -46,7 +46,7 @@ export function playAudioUrl(url) {
   }
 }
 
-export async function openWord(word, lang, sentence = "", zh = "") {
+export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
   const known = lookup(word, lang);
   const gloss = lang === "en" ? englishGloss(word) : null;
   const hits = relatedPhrases(sentence, phrasesIn(sentence, lang), word);
@@ -82,6 +82,7 @@ export async function openWord(word, lang, sentence = "", zh = "") {
     body.innerHTML = `<p class="ipa">${esc([detail.pron, detail.pos].filter(Boolean).join(" · "))}</p>
     ${detail.meaning ? `<p>中文：${esc(detail.meaning)}</p>` : detail.loading ? "<p>正在查这个词的详细解释…</p>" : `<p>中文：${esc(shown || "这句里先看整句的中文。")}</p>`}
     ${sentence ? `<p>课文原句：${esc(sentence)}${zh ? `<br>${esc(zh)}` : ""}</p>` : ""}
+    ${detail.ai ? `<p class="sub">✦ 小源的讲解</p>` : ""}
     ${detail.examples.length ? detail.examples.slice(0, 3).map((e, i) => `<p class="example">例句${i + 1}：${esc(e.text)}${e.zh ? `<br>${esc(e.zh)}` : ""}</p>`).join("") : ""}
     ${known?.collocation ? `<p>搭配：${esc(known.collocation)}</p>` : ""}
     ${hits.length ? `<p>这句里的短语：${hits.map((item) => `${esc(item.word)}（${esc(item.zh || item.meaning || "")}）`).join("、")}</p>` : ""}
@@ -105,7 +106,8 @@ export async function openWord(word, lang, sentence = "", zh = "") {
     }
     // Enrich with AI when the local entry is thin: no Chinese meaning, or
     // fewer than 2 example sentences. Local meaning is never overwritten.
-    if (!detail.meaning || detail.examples.length < 2) {
+    // Wordbook taps always ask 小源 for an AI explanation.
+    if (opts.ai || !detail.meaning || detail.examples.length < 2) {
       const raw = await askAI(wordExplanationPrompt({ word, lang, sentence, zh, dict }), 420);
       const parsed = parseWordExplanation(raw);
       if (parsed.pos) detail.pos = detail.pos || parsed.pos;
@@ -114,6 +116,7 @@ export async function openWord(word, lang, sentence = "", zh = "") {
       for (const ex of parsed.examples) {
         if (!detail.examples.some((e) => e.text === ex.text)) detail.examples.push(ex);
       }
+      if (parsed.meaning || parsed.examples.length) detail.ai = true;
       if (!parsed.meaning && !parsed.examples.length && !detail.meaning) {
         detail.error = "详细解释没查到，先看课文里的意思。";
       }
