@@ -1,4 +1,6 @@
 import { askAI } from "./api.js";
+import { xiaoyuan } from "./art.js";
+import { popSticker } from "./delight.js";
 import { speak } from "./audio.js";
 import { englishGloss, lessonLines, relatedPhrases } from "./en-gloss.js";
 import { lookup, phrasesIn } from "./lexicon.js";
@@ -13,7 +15,7 @@ export function closeSheet() {
 export function openSheet(html) {
   const root = document.getElementById("sheet");
   if (!root) return;
-  root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true"><button type="button" class="modal-x" data-act="close-sheet" aria-label="关闭">×</button>${html}</div></div>`;
+  root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true"><button type="button" class="modal-x" data-act="close-sheet" aria-label="关闭">×</button><span class="sheet-face">${xiaoyuan("happy", "开心")}</span>${html}</div></div>`;
 }
 
 export function openQuota() {
@@ -110,6 +112,7 @@ export function saveFromSheet(button) {
     sourceLesson: "点词",
   });
   toast(`「${button.dataset.word}」已收入${button.dataset.lang === "ko" ? "韩语" : "英语"}生词本`);
+  popSticker("已收藏");
   closeSheet();
 }
 

@@ -39,6 +39,67 @@ a.round { display:grid; place-items:center; text-decoration:none; }
 .day.locked small { display:block; font-size:11px; line-height:1.45; color:#5c675e; margin-top:6px; }
 .miss-note { color:#7b5d23; margin:0; }
 .locked-teaser p { color:#5c675e; }
+
+:root {
+  --ink: #3D5A48;
+  --paper: #FFF6E3;
+  --white: #fffdf8;
+  --green: #A8D5BA;
+  --green2: #e7f6ee;
+  --line: #f3e6c8;
+  --orange: #F5C542;
+  --pink: #F9A8B8;
+  --shadow: 0 10px 24px #3d5a4814;
+}
+body { background: #FFF6E3; color: #4e5e54; }
+h1, h2, h3, .title, .page-title { font-family: "ZCOOL KuaiLe", "Nunito", "Noto Sans SC", sans-serif; color: #3D5A48; font-weight: 400; letter-spacing: 0; }
+.mark { background: #3D5A48; color: #FFF6E3; }
+.sidebar, .topbar { background: transparent; }
+.primary, a.primary, button.primary { background: #A8D5BA; color: #3D5A48; border-radius: 16px; box-shadow: 0 8px 16px #3d5a4818; }
+.secondary, a.secondary, button.secondary { background: #fffdf8; color: #3D5A48; border-radius: 16px; box-shadow: 0 8px 16px #3d5a4814; }
+.ghost { color: #3D5A48; }
+.card, .stat, .day, .hero, .sound, .modal, .vocab-study-card { border: 0; border-radius: 16px; box-shadow: 0 10px 24px #3d5a4814; }
+.hero { background: #fde8ee; }
+.hero:after { content: none; }
+.nav button.active, .nav button:hover { background: #e7f6ee; color: #3D5A48; }
+.link-pill { background: #F9A8B8; color: #6d3140; }
+.pill { background: #e7f6ee; color: #3D5A48; }
+.greet, .diary-title, .me-head, .page-hero, .cheer { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.greet-avatar { width: 148px; flex: none; }
+.diary-title .xiaoyuan, .me-head .xiaoyuan, .cheer .xiaoyuan, .empty-state .xiaoyuan { width: 112px; flex: none; }
+.xiaoyuan, .scene { display: block; max-width: 100%; height: auto; }
+.hero-art { width: 168px; flex: none; }
+.hero-art .scene, .page-hero .scene { width: 148px; }
+.page-hero { margin: 0 0 16px; }
+.module, .scene-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; min-width: 0; }
+.modules { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.module-art { width: 96px; border-radius: 16px; overflow: hidden; }
+.module-copy { min-width: 0; }
+.module-copy b, .module-copy small, .module-copy em { display: block; overflow-wrap: anywhere; }
+.module-copy small, .module-copy em { font-style: normal; color: #6d7b72; font-size: 12px; margin-top: 4px; }
+.badge-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.badge { text-align: center; }
+.badge .scene { border-radius: 16px; margin-bottom: 8px; }
+.empty-state { text-align: center; padding: 12px 8px 4px; }
+.empty-state .scene, .empty-state .xiaoyuan { width: 132px; margin: 0 auto 8px; }
+.cheer { background: #fffdf8; border-radius: 16px; padding: 10px 14px; margin: 12px 0; }
+.sheet-face { position: absolute; top: 8px; left: 12px; width: 48px; pointer-events: none; }
+.sheet-head { padding-left: 58px; }
+.toast { top: 76px; bottom: auto; }
+.sticker-pop { position: fixed; z-index: 40; top: 76px; right: 16px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 16px; background: #F5C542; color: #3D5A48; font-family: "ZCOOL KuaiLe", "Noto Sans SC", sans-serif; box-shadow: 0 10px 20px #3d5a4824; pointer-events: none; animation: sticker-pop 420ms ease; }
+.sticker-pop .pink { color: #F9A8B8; }
+@keyframes sticker-pop { 0% { transform: translateY(10px) scale(.7); opacity: 0; } 45% { transform: translateY(0) scale(1.06); opacity: 1; } 100% { transform: translateY(-12px) scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sticker-pop { animation: none; display: none; } }
+@media (max-width: 620px) {
+  .greet { align-items: flex-start; }
+  .greet-avatar, .diary-title .xiaoyuan, .me-head .xiaoyuan { width: 84px; }
+  .hero { flex-direction: column; align-items: flex-start; }
+  .hero-art, .page-hero .scene { width: 120px; }
+  .module, .scene-card { grid-template-columns: 72px minmax(0, 1fr); }
+  .module-art { width: 72px; }
+  .badge-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #sheet .modal { max-width: 100%; }
+}
 @media (min-width:900px) {
   .cards { grid-template-columns:1fr 1fr; }
   .list { grid-template-columns:1fr; }

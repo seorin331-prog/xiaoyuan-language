@@ -2,6 +2,7 @@ import { catalog, pieceById, sceneById } from "../content/index.js";
 import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, linkStatus, transcribeFile } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
+import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { parseCefr, streakFrom, weekCount } from "./progress.js";
@@ -211,6 +212,9 @@ function diaryNext(el) {
   if (step === 4 && !prog.expressed && !state.cafeDone[catalog.diary[day - 1].cafe]) return toast("先跟读一句，或把咖啡馆场景走完。");
   markStep(prog.steps, step);
   save();
+  ui.mood = "cheer";
+  ui.cheer = { mood: "cheer", text: `第 ${step + 1} 步完成了。小源在给你加油。` };
+  popSticker("完成一步");
   if (step < 5) location.hash = `#/diary/${day}/${step + 1}`;
   else render();
 }
@@ -223,6 +227,7 @@ function saveKnown(el) {
   el.dataset.lang = lang;
   el.textContent = "已收藏 · 移除";
   toast("已收入生词本");
+  popSticker("已收藏");
 }
 
 function missWord(el) {
@@ -292,7 +297,12 @@ function finishDay(day) {
   save();
   const dates = state.checkins.map((item) => item.date);
   const today = dayKey();
-  toast(`第 ${day} 天完成。连续学习 ${streakFrom(dates, today)} 天，本周 ${weekCount(dates, today)}/7。`);
+  const streak = streakFrom(dates, today);
+  const week = weekCount(dates, today);
+  ui.mood = "celebrate";
+  ui.cheer = { mood: "celebrate", text: day === 1 ? "第 1 天完成。出发前夜徽章在「我的」。" : `第 ${day} 天完成。连续学习 ${streak} 天，本周 ${week}/7。` };
+  popSticker(day === 1 ? "出发前夜" : "打卡");
+  toast(`第 ${day} 天完成。连续学习 ${streak} 天，本周 ${week}/7。`);
   location.hash = "#/diary";
 }
 
@@ -641,11 +651,17 @@ function finishLs(id, step) {
   if (step === 1 && !prog.gistOk) return toast("先回答大意题。答错可以再听，这一步先不算完成。");
   if (step === 3 && !prog.expressed) return toast("先跟读一句。麦克风被拒绝时，可以把句子打出来对照。");
   markStep(prog.steps, step);
+  ui.mood = "cheer";
+  ui.cheer = { mood: "cheer", text: "这一步完成了。小源在给你加油。" };
+  popSticker("完成一步");
   const piece = loadPiece(id);
   if (piece && [0, 1, 2, 3].every((item) => prog.steps.includes(item))) {
     prog.completedAt = new Date().toISOString();
     checkIn(`lesson-${id}`);
     scheduleBare({ id, title: piece.title, lang: piece.lang || "en" });
+    ui.mood = "celebrate";
+    ui.cheer = { mood: "celebrate", text: "四步都完成了。小源在庆祝。" };
+    popSticker("打卡");
     toast("四步都完成了。明天可以无字幕再听一遍。");
   }
   save();
