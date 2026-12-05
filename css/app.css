@@ -343,3 +343,20 @@ body {
   .chip-link, .file-pill, .hero-cta { transition: none; }
   .chip-link:hover, .file-pill:hover, .hero-cta:hover { transform: none; }
 }
+
+/* Study plan, today's tasks, flip-card learning. */
+.task-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0; background: linear-gradient(135deg, #FFF6E3 0%, #FDEEF0 100%); border: 2px dashed #F9A8B8; }
+.task-card h3 { margin: 0 0 6px; font-size: 16px; }
+.task-card p { margin: 0; }
+.plan-card { display: flex; flex-direction: column; gap: 8px; }
+.plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-head b { font-size: 16px; }
+.plan-card input[type="date"] { border: 2px solid #F6C9D4; border-radius: 999px; background: #fffdf8; padding: 8px 12px; }
+.wrong-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wrong-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; background: #fffdf8; border: 1px solid #f3e6c8; border-radius: 12px; }
+.wrong-list li b { font-size: 16px; }
+.flash .huge { display: block; width: 100%; font-size: 30px; padding: 18px 10px; border-radius: 16px; background: #fffdf8; border: 1px solid #f3e6c8; margin: 10px 0; }
+.flash h2 { font-size: 22px; margin: 12px 0 4px; }
+.vocab-study-card .vocab-card-back { align-items: flex-start; text-align: left; }
+.vocab-study-card .vocab-card-back > p { font-size: 20px; margin: 4px 0; }
+.vocab-study-card .vocab-card-back > button { margin-top: 8px; }
