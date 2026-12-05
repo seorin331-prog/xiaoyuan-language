@@ -1,5 +1,7 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { loadedWordbooks, resetWordbookLoad, wordbookById } from "../content/wordbooks/index.js";
+import { resetGrammarLoad } from "../content/grammar/index.js";
+import { grammarListHtml } from "./views.js";
 import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
@@ -8,7 +10,7 @@ import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { parseCefr, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
+import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { buildChoices, dueReviewWords, ensurePlan, meaningPool, nextLearnRound, planDay, reviewQuizKind } from "./study-plan.js";
@@ -101,6 +103,13 @@ async function run(act, el) {
   if (act === "save-known") return saveKnown(el);
   if (act === "miss-word") return missWord(el);
   if (act === "drill") return showDrill(el);
+  if (act === "grammar-cat") { ui.grammar.cat = el.dataset.cat || "全部"; ui.grammar.open = ""; return render(); }
+  if (act === "grammar-level") { ui.grammar.level = el.dataset.level || "all"; ui.grammar.open = ""; return render(); }
+  if (act === "grammar-sort") { ui.grammar.sort = el.dataset.sort || "cat"; return render(); }
+  if (act === "grammar-open") { ui.grammar.open = ui.grammar.open === el.dataset.id ? "" : el.dataset.id; return render(); }
+  if (act === "grammar-ai") return fillGrammarExplain(el.dataset.id);
+  if (act === "grammar-clear") { ui.grammar = { cat: "全部", level: "all", sort: "cat", q: "", open: "" }; return render(); }
+  if (act === "grammar-retry") { [1, 2, 3, 4, 5, 6].forEach((level) => resetGrammarLoad(level)); return render(); }
   if (act === "finish-day") return finishDay(Number(el.dataset.day));
   if (act === "shadow-start") return startShadow(el);
   if (act === "shadow-mode") { shadowMode = el.dataset.mode; toast(modeLabel(shadowMode)); return; }
@@ -1214,6 +1223,14 @@ async function playPassive() {
   state.stats.passiveMs += Math.min(Date.now() - started, Number.isFinite(stopAt) ? minutes * 60000 : Date.now() - started);
   save();
   toast("熏听先停在这里。这段时间不计入精听完成。");
+}
+
+// Live grammar search: update the query and refresh only #grammar-list,
+// so the search pill itself (and its focus) is never re-created mid-typing.
+export function onGrammarInput(value) {
+  ui.grammar.q = value || "";
+  const list = document.getElementById("grammar-list");
+  if (list) list.innerHTML = grammarListHtml();
 }
 
 function filterWords(value) {
