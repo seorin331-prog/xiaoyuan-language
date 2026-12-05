@@ -12,7 +12,7 @@ a.card, a.day { display:block; color:inherit; text-decoration:none; }
 .steps a.done { color:var(--green); }
 .steps.four a { }
 mark { background:#f8dfa1; color:#51452d; padding:1px 3px; border-radius:4px; }
-.line { display:flex; flex-direction:column; align-items:stretch; gap:6px; width:100%; min-width:0; padding:11px 12px; border:1px solid #eeede7; border-radius:11px; background:#fffefa; margin:8px 0; box-sizing:border-box; }
+.line { display:flex; flex-direction:column; align-items:stretch; gap:6px; width:100%; min-width:0; padding:11px 12px; border:1px solid #eeede7; border-radius:11px; background:#fffefa; cursor:pointer; margin:8px 0; box-sizing:border-box; }
 .line.on, .line.active { border-color:#73927a; background:#edf4eb; }
 .line .who, .line .src, .line .zh { display:block; width:100%; max-width:100%; min-width:0; margin:0; }
 .line .src { font-size:15px; line-height:1.7; }
