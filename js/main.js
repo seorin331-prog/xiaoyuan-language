@@ -1,6 +1,6 @@
 import { idbGet } from "./idb.js";
 import { setQuotaHandler } from "./audio.js";
-import { dispatch, onChange, setRenderer } from "./dispatch.js";
+import { dispatch, onChange, onGrammarInput, setRenderer } from "./dispatch.js";
 import { openQuota, closeSheet } from "./sheets.js";
 import { save, state } from "./store.js";
 import { dayKey, esc } from "./util.js";
@@ -150,6 +150,12 @@ document.body.addEventListener("click", (event) => {
   if (!el) return;
   event.preventDefault();
   dispatch(el.dataset.act, el, event);
+});
+
+// Live grammar search: filter on every keystroke (the change event only
+// fires on blur, which is too late for a search pill).
+document.body.addEventListener("input", (event) => {
+  if (event.target?.id === "grammar-search") onGrammarInput(event.target.value);
 });
 
 document.body.addEventListener("change", (event) => {
