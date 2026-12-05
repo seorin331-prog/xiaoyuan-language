@@ -143,16 +143,16 @@ export function parseWordExplanation(text) {
     else if (key === "词根") out.root = value;
     else if (key === "常用短语") {
       for (const part of value.split(/[；;]/)) {
-        const [t, z] = part.split("|").map((x) => x.trim());
+        const [t, z] = part.split("|").map((x) => x.trim().replace(/[<>]/g, ""));
         if (t) out.phrases.push({ text: t, zh: z || "" });
       }
     } else if (key === "同根词") {
       for (const part of value.split(/[；;]/)) {
-        const t = part.trim();
+        const t = part.trim().replace(/[<>]/g, "");
         if (t) out.sameRoot.push(t);
       }
     } else if (key.startsWith("例句")) {
-      const [t, z] = value.split("|").map((s) => s.trim());
+      const [t, z] = value.split("|").map((s) => s.trim().replace(/[<>]/g, ""));
       if (t) out.examples.push({ text: t, zh: z || "" });
     }
   }
