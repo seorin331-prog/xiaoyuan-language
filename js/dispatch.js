@@ -67,6 +67,12 @@ async function run(act, el) {
     // so tapping anywhere on a line reads it aloud, and still open the word card.
     const sentence = el.dataset.sentence || "";
     const wordLang = el.dataset.lang || state.activeLang;
+    if (el.dataset.book) {
+      // Wordbook tap: read the word itself (not the example sentence) and
+      // ask 小源 to explain it with AI.
+      speak(el.dataset.word, wordLang, ui.rate);
+      return openWord(el.dataset.word, wordLang, sentence, el.dataset.zh || "", { ai: true });
+    }
     if (sentence) speak(sentence, wordLang, ui.rate);
     return openWord(el.dataset.word, wordLang, sentence, el.dataset.zh || "");
   }
