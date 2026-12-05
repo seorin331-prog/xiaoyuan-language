@@ -1,6 +1,6 @@
 import { catalog, pieceById, sceneById } from "../content/index.js";
 import { linksFor } from "./bits.js";
-import { aiPracticePrompt, askAI, askMessages, linkStatus, transcribeFile } from "./api.js";
+import { aiPracticePrompt, askAI, askMessages, fetchYouTubeTranscript, linkStatus, parseYouTubeId, transcribeFile } from "./api.js";
 import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
@@ -802,6 +802,32 @@ async function saveImport() {
   const pasted = document.getElementById("import-text")?.value || "";
   const url = document.getElementById("import-url")?.value || "";
   if (!media && !textFile && !image && !pasted.trim() && !url.trim()) return toast("先选文件、粘贴文本，或放一个链接。");
+  // Link-only YouTube import: try to fetch the video's EN/KO subtitles
+  // and turn them into a listenable import, instead of just subscribing.
+  if (!media && !textFile && !image && !pasted.trim() && url.trim() && parseYouTubeId(url)) {
+    if (status) status.textContent = "正在抓字幕…";
+    try {
+      const data = await fetchYouTubeTranscript(url, state.activeLang);
+      const langName = state.activeLang === "ko" ? "韩语" : "英语";
+      const lines = data.lines.map((line) => ({ speaker: "", text: line.text, zh: "", start: line.start }));
+      const id = uid("import");
+      const reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
+      state.imports.unshift({ id, title: `YouTube · ${data.videoId}`, lang: state.activeLang, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [], gist: [{ q: "这段主要在说什么？", choices: ["日常交流", "天气预报", "烹饪步骤", "广告口号"], answer: "日常交流" }] });
+      save();
+      if (status) status.textContent = reason;
+      location.hash = `#/listen/${id}/0`;
+      return;
+    } catch (error) {
+      // No usable subtitles (or YouTube refused): keep the link as a
+      // subscription marked not connected, and say why on the page.
+      state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: "YouTube", status: "not_connected", reason: error.message });
+      save();
+      if (status) status.textContent = error.message;
+      toast(error.message);
+      render();
+      return;
+    }
+  }
   let text = pasted;
   let reason = "可以播放和学习。";
   let itemStatus = "ready";
@@ -828,8 +854,12 @@ async function saveImport() {
   }
   if (url.trim()) {
     const linked = linkStatus(url);
-    itemStatus = linked.status;
-    reason = linked.reason;
+    // Only a "not connected" link downgrades the import; a YouTube link
+    // that can try captions leaves the import's own status alone.
+    if (linked.status === "not_connected") {
+      itemStatus = linked.status;
+      reason = linked.reason;
+    }
     state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: linked.provider, status: linked.status, reason: linked.reason });
   }
   const title = media?.name || textFile?.name || image?.name || "粘贴的材料";
@@ -855,6 +885,21 @@ async function saveImport() {
 async function transcribe() {
   const status = document.getElementById("import-status");
   const file = document.getElementById("media-file")?.files?.[0];
+  const url = document.getElementById("import-url")?.value || "";
+  // No audio file, but a YouTube link: fetch its subtitles into the box
+  // for review, the same as transcribing an audio file.
+  if (!file && parseYouTubeId(url)) {
+    if (status) status.textContent = "正在抓字幕…";
+    try {
+      const data = await fetchYouTubeTranscript(url, state.activeLang);
+      const box = document.getElementById("import-text");
+      if (box) box.value = data.lines.map((line) => line.text).join("\n");
+      if (status) status.textContent = "已抓到字幕。请看一遍再保存。";
+    } catch (error) {
+      if (status) status.textContent = `没有抓到字幕：${error.message}`;
+    }
+    return;
+  }
   if (status) status.textContent = "正在转写…";
   try {
     const text = await transcribeFile(file, state.activeLang);
