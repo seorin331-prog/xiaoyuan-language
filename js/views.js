@@ -146,9 +146,8 @@ function hangul() {
   const tab = ui.hangulTab;
   const passed = state.hangul.passed;
   return page("한국어", "40音", `<div class="page-hero">${scene("hangul")}<div><p>21 个元音、19 个辅音，加上收音的七个代表音。拼写小测用来熟悉这些字母。日记第 1 天可以从首页地图直接开始，不必先通过小测。</p><p class="pill">${passed ? `已通过 · 最好成绩 ${Math.round(state.hangul.best * 100)}%` : "还没通过 · 不影响开始第 1 天"}</p></div></div>
-    <div class="tabs">${[["read", "认读"], ["blend", "拼读"], ["listen", "听辨"]].map(([id, label]) => `<button type="button" class="${tab === id ? "primary" : "secondary"}" data-act="hangul-tab" data-tab="${id}">${label}</button>`).join("")}</div>
+    <div class="tabs">${[["read", "认读"], ["listen", "听辨"]].map(([id, label]) => `<button type="button" class="${tab === id ? "primary" : "secondary"}" data-act="hangul-tab" data-tab="${id}">${label}</button>`).join("")}</div>
     ${tab === "read" ? gridLetters("read") : ""}
-    ${tab === "blend" ? `<div class="cards">${catalog.blends.map((item) => `<article class="card"><b>${esc(item.syl)}</b><small>${esc(item.parts)}</small><button type="button" data-act="say" data-text="${esc(item.say)}" data-lang="ko">听</button></article>`).join("")}</div>` : ""}
     ${tab === "listen" ? `<div class="cards">${[...catalog.vowels, ...catalog.consonants].map((item) => `<article class="card"><button type="button" data-act="say" data-text="${esc(item.syl)}" data-lang="ko">播放 ${esc(item.syl)}</button><b>${esc(item.g)}</b></article>`).join("")}</div>` : ""}
     <section class="block"><h2>收音的七个代表音</h2><div class="cards">${catalog.batchim.map((item) => `<article class="card"><b>${esc(item.sound)}</b><p>${esc(item.note)}</p><small>${item.examples.map(esc).join(" · ")}</small></article>`).join("")}</div></section>
     <section class="block"><h2>拼写小测</h2>${quizHtml()}</section>`);
