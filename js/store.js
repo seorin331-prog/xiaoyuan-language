@@ -37,6 +37,7 @@ function blank() {
     diaryDays: {},
     lessons: {},
     words: { ko: [], en: [] },
+    plans: {},
     sentences: [],
     practiceRecords: [],
     shadowingRecords: [],
@@ -86,6 +87,7 @@ function normalize(raw) {
   next.settings.voices = { ...base.settings.voices, ...(raw.settings?.voices || {}) };
   next.hangul = { ...base.hangul, ...(raw.hangul || {}) };
   next.words = { ko: raw.words?.ko || [], en: raw.words?.en || [] };
+  next.plans = raw.plans || {};
   next.stats = { ...base.stats, ...(raw.stats || {}) };
   next.diaryDays = raw.diaryDays || {};
   next.lessons = raw.lessons || {};
@@ -223,6 +225,11 @@ export function addWord(entry) {
     synonym: entry.synonym || "",
     antonym: entry.antonym || "",
     created: dayKey(),
+    learnedDate: entry.learnedDate || dayKey(),
+    lastReviewed: entry.lastReviewed || "",
+    bookId: entry.bookId || "",
+    streak: entry.streak || 0,
+    wrongCount: entry.wrongCount || 0,
     due: dayKey(),
     intervalIndex: -1,
     lapses: 0,
@@ -246,8 +253,13 @@ export function gradeWord(id, grade) {
   return null;
 }
 
+export function findStoredWord(lang, word) {
+  const key = String(word || "").toLowerCase();
+  return (state.words[lang] || []).find((item) => item.word.toLowerCase() === key) || null;
+}
+
 export function hasWord(lang, word) {
-  return (state.words[lang] || []).some((item) => item.word.toLowerCase() === String(word || "").toLowerCase());
+  return Boolean(findStoredWord(lang, word));
 }
 
 export function removeWord(lang, word) {
