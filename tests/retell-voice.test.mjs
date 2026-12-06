@@ -9,7 +9,7 @@ import { ui } from "../js/session.js";
 import { exportData, importData, state } from "../js/store.js";
 
 // 复述只要语音:聊天模式整个模块删掉;手机上浏览器自带语音识别不可用或
-// 失败时,改录音 + 服务端转文字(/api/stt,火山极速 ASR);圆圈里的 🎙
+// 失败时,改录音 + 服务端转文字(/api/stt,火山录音文件识别2.0);圆圈里的 🎙
 // 换成可爱的小话筒。
 const route = (hash) => {
   const [path, query] = hash.replace(/^#\/?/, "").split("?");
@@ -88,27 +88,33 @@ function mockReq(body) {
   return { method: "POST", headers: { origin: "https://xiaoyuan-language.vercel.app" }, body };
 }
 
-function withArkKey() {
-  const prev = { api: process.env.ARK_API_KEY, tts: process.env.ARK_TTS_API_KEY };
-  // 括号写法,免得被源码密钥扫描误判。
-  process.env["ARK_API_KEY"] = "test-ark-key";
-  delete process.env.ARK_TTS_API_KEY;
+function withSttCreds() {
+  const prev = { app: process.env.ARK_STT_APP_KEY, access: process.env.ARK_STT_ACCESS_KEY };
+  process.env["ARK_STT_APP_KEY"] = "test-app-id";
+  process.env["ARK_STT_ACCESS_KEY"] = "test-access-token";
   return () => {
-    if (prev.api === undefined) delete process.env.ARK_API_KEY; else process.env.ARK_API_KEY = prev.api;
-    if (prev.tts === undefined) delete process.env.ARK_TTS_API_KEY; else process.env.ARK_TTS_API_KEY = prev.tts;
+    if (prev.app === undefined) delete process.env.ARK_STT_APP_KEY; else process.env.ARK_STT_APP_KEY = prev.app;
+    if (prev.access === undefined) delete process.env.ARK_STT_ACCESS_KEY; else process.env.ARK_STT_ACCESS_KEY = prev.access;
   };
 }
 
-test("api/stt returns transcribed text from Flash ASR", async () => {
-  const restoreKey = withArkKey();
+const SUBMIT_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/submit";
+const QUERY_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/query";
+const statusHeaders = (code) => ({ get: (name) => (name.toLowerCase() === "x-api-status-code" ? code : null) });
+
+test("api/stt returns transcribed text via standard 2.0 submit+query", async () => {
+  const restoreCreds = withSttCreds();
   const prevFetch = globalThis.fetch;
-  let seen = null;
+  const calls = [];
   globalThis.fetch = async (url, opts) => {
-    seen = { url, opts };
+    calls.push({ url, opts });
+    if (url === SUBMIT_URL) {
+      return { ok: true, status: 200, headers: statusHeaders("20000000"), json: async () => ({}) };
+    }
     return {
       ok: true,
       status: 200,
-      headers: { get: (name) => (name.toLowerCase() === "x-api-status-code" ? "20000000" : null) },
+      headers: statusHeaders("20000000"),
       json: async () => ({ result: { text: "hello everyone" } }),
     };
   };
@@ -117,28 +123,81 @@ test("api/stt returns transcribed text from Flash ASR", async () => {
     await sttHandler(mockReq({ audio: "AQID", lang: "en" }), res);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(JSON.parse(res.body), { text: "hello everyone" });
-    assert.equal(seen.url, "https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash");
-    assert.equal(seen.opts.headers["X-Api-Key"], "test-ark-key");
-    assert.equal(seen.opts.headers["X-Api-Resource-Id"], "volc.bigasr.auc_turbo");
-    assert.equal(seen.opts.headers["X-Api-Sequence"], "-1");
-    const sent = JSON.parse(seen.opts.body);
+    assert.equal(calls.length, 2);
+    const [submit, query] = calls;
+    assert.equal(submit.url, SUBMIT_URL);
+    assert.equal(query.url, QUERY_URL);
+    // 应用凭证 + 2.0 资源,不走语音 API Key。
+    assert.equal(submit.opts.headers["X-Api-App-Key"], "test-app-id");
+    assert.equal(submit.opts.headers["X-Api-Access-Key"], "test-access-token");
+    assert.equal(submit.opts.headers["X-Api-Resource-Id"], "volc.seedasr.auc");
+    assert.equal("X-Api-Key" in submit.opts.headers, false);
+    assert.equal(submit.opts.headers["X-Api-Sequence"], "-1");
+    // 提交和查询用同一个任务 ID。
+    assert.match(submit.opts.headers["X-Api-Request-Id"], /^[0-9a-f-]{36}$/);
+    assert.equal(query.opts.headers["X-Api-Request-Id"], submit.opts.headers["X-Api-Request-Id"]);
+    const sent = JSON.parse(submit.opts.body);
     assert.equal(sent.audio.data, "AQID");
     assert.equal(sent.request.model_name, "bigmodel");
+    assert.equal(sent.audio.language, "en-US");
   } finally {
     globalThis.fetch = prevFetch;
-    restoreKey();
+    restoreCreds();
+  }
+});
+
+test("api/stt polls query until the task finishes; webm maps to ogg/opus", async () => {
+  const restoreCreds = withSttCreds();
+  const prevFetch = globalThis.fetch;
+  const calls = [];
+  let queries = 0;
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url, opts });
+    if (url === SUBMIT_URL) {
+      return { ok: true, status: 200, headers: statusHeaders("20000000"), json: async () => ({}) };
+    }
+    queries += 1;
+    if (queries === 1) {
+      return { ok: true, status: 200, headers: statusHeaders("20000001"), json: async () => ({}) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: statusHeaders("20000000"),
+      json: async () => ({ result: { text: "안녕하세요" } }),
+    };
+  };
+  try {
+    const res = mockRes();
+    // GkXfow== 是 webm 魔数 1A45DFA3 的 base64。
+    await sttHandler(mockReq({ audio: "GkXfow==", lang: "ko" }), res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body), { text: "안녕하세요" });
+    assert.equal(queries, 2);
+    const sent = JSON.parse(calls[0].opts.body);
+    assert.equal(sent.audio.format, "ogg");
+    assert.equal(sent.audio.codec, "opus");
+    assert.equal(sent.audio.language, "ko-KR");
+  } finally {
+    globalThis.fetch = prevFetch;
+    restoreCreds();
   }
 });
 
 test("api/stt treats silent audio (20000003) as empty text", async () => {
-  const restoreKey = withArkKey();
+  const restoreCreds = withSttCreds();
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    headers: { get: (name) => (name.toLowerCase() === "x-api-status-code" ? "20000003" : null) },
-    json: async () => ({ result: { text: "" } }),
-  });
+  globalThis.fetch = async (url) => {
+    if (url === SUBMIT_URL) {
+      return { ok: true, status: 200, headers: statusHeaders("20000000"), json: async () => ({}) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: statusHeaders("20000003"),
+      json: async () => ({ result: { text: "" } }),
+    };
+  };
   try {
     const res = mockRes();
     await sttHandler(mockReq({ audio: "AQID", lang: "ko" }), res);
@@ -146,12 +205,17 @@ test("api/stt treats silent audio (20000003) as empty text", async () => {
     assert.deepEqual(JSON.parse(res.body), { text: "" });
   } finally {
     globalThis.fetch = prevFetch;
-    restoreKey();
+    restoreCreds();
   }
 });
 
-test("api/stt rejects missing key, empty audio, and upstream failure", async () => {
-  const prev = { api: process.env.ARK_API_KEY, tts: process.env.ARK_TTS_API_KEY };
+test("api/stt rejects missing creds, empty audio, and upstream failure", async () => {
+  const prev = {
+    app: process.env.ARK_STT_APP_KEY,
+    access: process.env.ARK_STT_ACCESS_KEY,
+    api: process.env.ARK_API_KEY,
+    tts: process.env.ARK_TTS_API_KEY,
+  };
   delete process.env.ARK_API_KEY;
   delete process.env.ARK_TTS_API_KEY;
   delete process.env.ARK_STT_APP_KEY;
@@ -161,7 +225,8 @@ test("api/stt rejects missing key, empty audio, and upstream failure", async () 
     await sttHandler(mockReq({ audio: "AQID" }), noKey);
     assert.equal(noKey.statusCode, 503);
 
-    process.env["ARK_API_KEY"] = "test-ark-key";
+    process.env["ARK_STT_APP_KEY"] = "test-app-id";
+    process.env["ARK_STT_ACCESS_KEY"] = "test-access-token";
     const empty = mockRes();
     await sttHandler(mockReq({ audio: "" }), empty);
     assert.equal(empty.statusCode, 400);
@@ -182,6 +247,8 @@ test("api/stt rejects missing key, empty audio, and upstream failure", async () 
       globalThis.fetch = prevFetch;
     }
   } finally {
+    if (prev.app === undefined) delete process.env.ARK_STT_APP_KEY; else process.env.ARK_STT_APP_KEY = prev.app;
+    if (prev.access === undefined) delete process.env.ARK_STT_ACCESS_KEY; else process.env.ARK_STT_ACCESS_KEY = prev.access;
     if (prev.api === undefined) delete process.env.ARK_API_KEY; else process.env.ARK_API_KEY = prev.api;
     if (prev.tts === undefined) delete process.env.ARK_TTS_API_KEY; else process.env.ARK_TTS_API_KEY = prev.tts;
   }
