@@ -335,7 +335,7 @@ function diary(dayRaw, stepRaw) {
   const done = new Set(prog.steps || []);
   const face = ui.cheer?.mood || (dayDone(state, dayNo) ? "celebrate" : "think");
   const feedback = takeCheer();
-  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">第 ${dayNo} 天 · 澄桥</p><h1><span class="title-sticker" aria-hidden="true">⛵</span>${esc(day.title)}</h1><p class="scene-bubble">${esc(day.scene)}</p></div></div>${feedback}${steps(KO_STEPS, step, done, `#/diary/${dayNo}`)}<div class="split"><div class="card">${diaryStep(day, step, prog)}</div><aside class="card">${bar(done.size, 6)}<p>${esc(day.minutes)} 分钟左右</p><p>这一天要六步都完成，才算打卡成功。</p></aside></div>`;
+  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">第 ${dayNo} 天 · 澄桥</p><h1><span class="title-sticker" aria-hidden="true">⛵</span>${esc(day.title)}</h1><p class="scene-bubble">${esc(day.scene)}</p></div></div>${feedback}${steps(KO_STEPS, step, done, `#/diary/${dayNo}`)}<div class="split"><div class="card">${diaryStep(day, step, prog)}</div><aside class="card">${bar(done.size, 6)}<p>${esc(day.minutes)} 分钟左右</p><p>六步都完成，才能打开下一天。</p></aside></div>`;
 }
 
 function diaryStep(day, step, prog) {
@@ -371,11 +371,11 @@ function dayCard(day, title) {
   const number = `<b class="day-no"><span class="day-affix">第</span><span class="day-num">${day}</span><span class="day-affix">天</span></b>`;
   const name = `<span class="day-title">${esc(title || "")}</span>`;
   if (!open) {
-    const note = "🔒";
+    const note = `<span class="lock-badge">🔒</span>`;
     return `<article class="day locked">${number}${name}<small>${note}</small></article>`;
   }
   const progress = `${(state.diaryDays[day]?.steps || []).length}/6`;
-  return `<a class="day ${done ? "done" : ""} ${current ? "current" : ""}" href="#/diary/${day}/0">${number}${name}<small>${done ? "✓" : progress}</small></a>`;
+  return `<a class="day ${done ? "done" : ""} ${current ? "current" : ""}" href="#/diary/${day}/0">${number}${name}<small class="day-progress">${done ? "✓" : progress}</small></a>`;
 }
 
 function mapCells() {
