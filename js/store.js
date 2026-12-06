@@ -107,7 +107,8 @@ function normalize(raw) {
   // imports (e.g. a link that could not be fetched) are dropped.
   next.imports = (raw.imports || []).filter((item) => item.status !== "not_connected" && item.status !== "failed");
   next.collections = raw.collections || [];
-  next.subscriptions = raw.subscriptions || [];
+  // Subscriptions were deleted: old records are dropped on load.
+  next.subscriptions = [];
   next.playlists = raw.playlists?.length ? raw.playlists : base.playlists;
   next.tasks = raw.tasks || [];
   next.cafeDone = raw.cafeDone || {};
