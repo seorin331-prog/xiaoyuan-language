@@ -1,4 +1,4 @@
-import { askAI, fetchEnglishDictionary, grammarExplanationPrompt, grammarGuidePrompt, parseGrammarExplanation, parseGrammarGuide, parseWordExplanation, renderGrammarGuide, wordExplanationPrompt } from "./api.js";
+import { askAI, fetchEnglishDictionary, grammarExplanationPrompt, grammarGuidePrompt, parseGrammarExplanation, parseGrammarGuide, parsePhraseExplanation, parseWordExplanation, phraseExplanationPrompt, renderGrammarGuide, wordExplanationPrompt } from "./api.js";
 import { xiaoyuan } from "./art.js";
 import { popSticker } from "./delight.js";
 import { speak } from "./audio.js";
@@ -181,12 +181,46 @@ export function openSubtitleSettings() {
     <p class="muted">“单击显示”是点一下那句才露出来，点的时候还会读那句。</p>`);
 }
 
+// 画线短语的 AI 讲解区:这句里的意思 + 用法 + 例句。意思跟上面那行
+// 短释义重复就不单列,只讲用法和例句。
+function renderPhraseExplain(ex, shownMeaning) {
+  const parts = [];
+  if (ex.meaning && ex.meaning !== shownMeaning) parts.push(`<p>这句里的意思：${esc(ex.meaning)}</p>`);
+  if (ex.usage) parts.push(`<p>用法：${esc(ex.usage)}</p>`);
+  if (ex.examples?.length) parts.push(ex.examples.slice(0, 2).map((e, i) => `<p class="example">例句${i + 1}：${esc(e.text)}${e.zh ? `<br>${esc(e.zh)}` : ""}</p>`).join(""));
+  if (!parts.length) return "";
+  return `<p class="sub">✦ 小源的讲解</p>${parts.join("")}`;
+}
+
 // 词组画线:点一句里的彩线短语,弹出这个短语的意思 + 读一读 + 加入生词,
-// 跟重点表达卡片是同一套东西(意思、读音、加入生词)。
-export function openPhrase({ phrase, meaning, note, lang }) {
+// 再加一段小源的 AI 讲解(这句里的意思、用法、例句),按“短语 + 所在句子”
+// 存下来,下次点开直接看,不用再等。AI 讲不出来也不影响弹窗:意思和
+// 加入生词照常在,讲解区直接留空。
+export async function openPhrase({ phrase, meaning, note, lang, sentence = "", zh = "" }) {
+  const key = JSON.stringify([phrase, sentence || ""]);
+  const cached = state.listenPhraseExplain?.[key];
   openSheet(`<header class="sheet-head"><h2>${esc(phrase)}</h2></header>
     <div class="explain-sec expr-card"><p><b>${esc(phrase)}</b> <button type="button" class="secondary say-mini" data-act="say" data-text="${esc(phrase)}" data-lang="${lang}" aria-label="读这个短语">🔊</button> <button type="button" class="secondary" data-act="save-known" data-word="${esc(phrase)}" data-lang="${lang}" data-meaning="${esc(meaning || "")}">加入生词</button></p><p>${esc(meaning || "小源还没给这个短语写意思,点开这句的 AI 讲解看看。")}</p>${note ? `<p class="muted">${esc(note)}</p>` : ""}</div>
+    <div id="phrase-ai">${cached ? renderPhraseExplain(cached, meaning) : `<p class="muted">小源正在讲…</p>`}</div>
     <p class="muted">点“加入生词”就收到生词本里,以后复习能碰到它。</p>`);
+  if (cached) return;
+  try {
+    const raw = await askAI(phraseExplanationPrompt({ phrase, lang, sentence, zh }), 600);
+    const parsed = parsePhraseExplanation(raw);
+    if (!parsed.meaning && !parsed.usage && !parsed.examples.length) return;
+    state.listenPhraseExplain[key] = { meaning: parsed.meaning, usage: parsed.usage, examples: parsed.examples.slice(0, 2) };
+    save();
+    if (typeof document !== "undefined") {
+      const slot = document.getElementById("phrase-ai");
+      if (slot) slot.innerHTML = renderPhraseExplain(state.listenPhraseExplain[key], meaning);
+    }
+  } catch {
+    // 讲不出来就留空,弹窗照常用。
+    if (typeof document !== "undefined") {
+      const slot = document.getElementById("phrase-ai");
+      if (slot) slot.innerHTML = "";
+    }
+  }
 }
 
 // 转录页右上角的 ••• 菜单:导出 SRT / 导出 TXT / 重新分段 / 复制全文。
