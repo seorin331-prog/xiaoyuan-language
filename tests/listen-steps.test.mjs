@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { playerHtml } from "../js/bits.js";
 import { catalog } from "../content/index.js";
 import { lessonDone } from "../js/progress.js";
 import { render } from "../js/views.js";
@@ -78,7 +79,7 @@ test("practice tab has four steps per segment with #N indicator", () => {
     // goes to retell next.
     const step3 = render(route(`#/listen/${lessonId}/practice?seg=0&step=3`));
     assert.match(step3, /跟读/);
-    assert.match(step3, /录下来/);
+    assert.match(step3, /data-act="record-toggle"/);
     assert.match(step3, /已听 0 次/);
     assert.match(step3, /去复述/);
   } finally {
@@ -185,4 +186,46 @@ test("dispatch imports openSheet (regression: #N progress sheet)", () => {
   for (const fn of ["openSheet", "closeSheet", "openExplain", "openListenSentence", "openWord", "playAudioUrl", "playSay", "saveFromSheet", "fillExplain", "fillGrammarExplain", "openLink"]) {
     assert.ok(imported.has(fn), `dispatch.js must import ${fn} from sheets.js`);
   }
+});
+
+test("listen shadowing step has no pronunciation pills", () => {
+  // 用户 2026-12-06 19:14:跟读页那一排粉色小标签(连音/紧音化/流音化…)不要了。
+  const before = exportData();
+  try {
+    state.lessons[lessonId] = { steps: [], replays: 0 };
+    const html = render(route(`#/listen/${lessonId}/practice?seg=0&step=3`));
+    assert.doesNotMatch(html, /link-pill/);
+    // 跟读本身还在:卡片、跟读按钮、录音按钮、已听次数。
+    // (底下那句“注意连读、弱读……”的一行小提示是留着的,只拿掉了那排小标签。)
+    assert.match(html, /跟读/);
+    assert.match(html, /data-act="record-toggle"/);
+    assert.match(html, /已听/);
+  } finally {
+    importData(before);
+  }
+});
+
+test("playerHtml has no pronunciation pills even with showLinks", () => {
+  const html = playerHtml({
+    id: "ko-test",
+    lines: [{ text: "한국어를 공부해요。", zh: "我在学韩语。" }],
+    lang: "ko",
+    showLinks: true,
+  });
+  assert.doesNotMatch(html, /link-pill/);
+  assert.match(html, /한국어를 공부해요/);
+});
+
+test("audio unlock: one persistent player, unlock in the gesture", () => {
+  // 用户 2026-12-06 19:14:手机上点播放没反应——异步取回音频再 new Audio().play()
+  // 会被手机浏览器拦掉,而且按钮从不变样。修法:只用一个 Audio 元素,点下去
+  // 的那一下先在手势里放一段无声解锁,之后再播就不会被拦。
+  const audio = readFileSync(new URL("../js/audio.js", import.meta.url), "utf8");
+  assert.match(audio, /export function unlockAudio/);
+  assert.match(audio, /export function isPlaying/);
+  const playUrl = audio.slice(audio.indexOf("function playUrl"));
+  assert.doesNotMatch(playUrl, /new Audio\(/);
+  assert.match(playUrl, /getPlayer\(\)/);
+  assert.match(audio, /syncMainButton\("⏸"\)/);
+  assert.match(audio, /syncMainButton\("▶"\)/);
 });
