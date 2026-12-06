@@ -41,4 +41,20 @@ export const ui = {
   // level ("all" | "1-2" | "3-4" | "5-6"), sort ("cat" | "level" | "freq"),
   // q (search text), open (id of the expanded entry, "" = none) }
   grammar: { cat: "全部", level: "all", sort: "cat", q: "", open: "" },
+  // 听力页的临时状态(不进云端):当前段、预习卡片下标、盲听揭示、
+  // 句子详情、录音、复述对话。
+  listenPiece: "",
+  listenSeg: 0,
+  segBase: 0,
+  segTotal: 0,
+  scrollToLine: -1,
+  scrollToPlayer: false,
+  previewKey: "",
+  previewIdx: 0,
+  blindReveal: -1,
+  hideZh: false,
+  sentenceSheet: null,
+  recordings: {},
+  recording: null,
+  retell: { mode: "voice", messages: [], busy: false, listening: false, menuOpen: false, piece: "" },
 };
