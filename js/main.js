@@ -6,7 +6,7 @@ import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
 import { dayKey, esc } from "./util.js";
 import { ui } from "./session.js";
-import { clearTranslationFailures, ensureListenFlow, ensureTranslations, translationStatus } from "./listen-flow.js";
+import { clearTranslationFailures, ensureListenFlow, ensurePhrases, ensureTranslations, phrasesNeedRetry, translationStatus } from "./listen-flow.js";
 import { pieceById } from "../content/index.js";
 import { render } from "./views.js";
 import { streakFrom, weekCount } from "./progress.js";
@@ -151,6 +151,26 @@ function scheduleTranslationRetry() {
   }, 20000);
 }
 
+// 词组画线 AI 没取到:这一页还开着的话,20 秒后自动再试一次(只试一次),
+// 试好了就重画,线就出来了。跳走就作废;到时间时已经取到了就不动。
+let phraseRetryHash = "";
+function schedulePhraseRetry() {
+  const hash = location.hash || "";
+  const parts = hash.replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  if (parts[0] !== "listen" || !parts[1]) return;
+  const piece = pieceById(parts[1]) || state.imports.find((item) => item.id === parts[1]);
+  if (!piece) return;
+  if (!phrasesNeedRetry(piece.id) || phraseRetryHash === hash) return;
+  phraseRetryHash = hash;
+  setTimeout(async () => {
+    if ((location.hash || "") !== hash) return;
+    if (!phrasesNeedRetry(piece.id)) return;
+    const lines = state.edits[piece.id] || piece.lines || [];
+    const changed = await ensurePhrases(piece.id, lines, piece.lang || "en");
+    if (changed && (location.hash || "") === hash) draw();
+  }, 20000);
+}
+
 async function hydrate() {
   // Usage cheat-sheets generate in the background once per grammar id.
   ensureGrammarGuides();
@@ -158,6 +178,8 @@ async function hydrate() {
   if (await ensureListenFlow()) draw();
   // 翻译补失败了:这一页还开着的话,20 秒后自动再补一次(只补一次)。
   scheduleTranslationRetry();
+  // 词组画线 AI 没取到:这一页还开着的话,20 秒后自动再试一次(只试一次)。
+  schedulePhraseRetry();
   const media = document.getElementById("media");
   // 转录页的时间行:原音频一就绪就填总时长,播的时候跟着走。
   if (media) {
