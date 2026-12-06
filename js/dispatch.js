@@ -18,7 +18,7 @@ import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegment
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
 import { highlightStory } from "./util.js";
-import { dayKey, download, esc, fmtTime, localExplain, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
+import { dayKey, download, esc, fmtTime, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
 let render = () => {};
 let shadowMode = "lag";
@@ -75,7 +75,7 @@ export async function dispatch(act, el, event) {
     await run(act, el, event);
   } catch (error) {
     toast(error.message || "没有完成。");
-    const slot = document.getElementById("chat-status") || document.getElementById("import-status") || document.getElementById("owl-out");
+    const slot = document.getElementById("chat-status") || document.getElementById("import-status");
     if (slot) slot.textContent = error.message || "出错了。";
   }
 }
@@ -160,8 +160,6 @@ async function run(act, el) {
   if (act === "review-start") return startReview();
   if (act === "review-again") { ui.reviewSession = null; return render(); }
   if (act === "print-vocab") return printVocab();
-  if (act === "owl") return runOwl();
-  if (act === "owl-fill") { const box = document.getElementById("owl-text"); if (box) box.value = el.dataset.text; return; }
   if (act === "send-chat") return sendChat(el.dataset.scene, document.getElementById("chat-input")?.value || "");
   if (act === "mic") return micChat(el.dataset.scene);
   if (act === "end-chat") return endChat(el.dataset.scene);
@@ -771,19 +769,6 @@ async function printVocab() {
     toast(message);
   } finally {
     if (button) { button.disabled = false; button.textContent = "导出 PDF"; }
-  }
-}
-
-async function runOwl() {
-  const text = document.getElementById("owl-text")?.value.trim();
-  const slot = document.getElementById("owl-out");
-  if (!text || !slot) return toast("先放进一句韩语。");
-  const local = localExplain({ text, zh: "" }, "ko");
-  slot.innerHTML = `<article class="card"><p>本地判断：${local.speech.level}，对${local.speech.to}。${local.speech.note}</p><p id="owl-ai">正在请 AI 改写成对店员、朋友和长辈的三句…</p></article>`;
-  try {
-    document.getElementById("owl-ai").textContent = await askAI(`你是韩语语气老师。句子：${text}。用简体中文说明敬语等级、语气和听话人。然后分别改写成对店员、对朋友、对长辈的三句韩语，每句附中文。不要编造不存在的语法。`, 700);
-  } catch (error) {
-    document.getElementById("owl-ai").innerHTML = `<span class="warn">${error.message}</span>`;
   }
 }
 
