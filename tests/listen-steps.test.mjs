@@ -30,10 +30,24 @@ test("listen flow has 3 steps and no 预习生词", () => {
       assert.match(html, /三步都点完成才算这段结束/);
       assert.match(html, /0 \/ 3/);
     }
-    // Step order: 0 blind (text hidden), 1 bilingual, 2 shadowing.
-    assert.match(render(route(`#/listen/${lessonId}/0`, 0)), /这一步完成/);
-    assert.match(render(route(`#/listen/${lessonId}/1`, 1)), /逐句听完了/);
-    assert.match(render(route(`#/listen/${lessonId}/2`, 2)), /跟读完成/);
+    // Step buttons follow the diary: steps 0-1 say 下一步 and sit at the
+    // bottom-right; step 2 is the lesson finish, so it keeps 跟读完成.
+    // The player tools sit behind 更多 on steps 0-1, like diary step 2.
+    const step0 = render(route(`#/listen/${lessonId}/0`, 0));
+    assert.match(step0, /下一步/);
+    assert.match(step0, /listen-next/);
+    assert.match(step0, /更多/);
+    assert.doesNotMatch(step0, /编辑字幕/);
+    assert.match(step0, /正在听第 1 句，共/);
+    const step1 = render(route(`#/listen/${lessonId}/1`, 1));
+    assert.match(step1, /下一步/);
+    assert.match(step1, /listen-next/);
+    assert.match(step1, /更多/);
+    assert.doesNotMatch(step1, /编辑字幕/);
+    assert.doesNotMatch(step1, /逐句听完了/);
+    const step2 = render(route(`#/listen/${lessonId}/2`, 2));
+    assert.match(step2, /跟读完成/);
+    assert.match(step2, /listen-next/);
     // An old step-3 URL clamps to the last step instead of breaking.
     assert.match(render(route(`#/listen/${lessonId}/3`, 3)), /跟读完成/);
   } finally {
