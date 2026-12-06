@@ -59,6 +59,14 @@ function blank() {
     cafeDone: {},
     edits: {},
     grammarGuides: {},
+    // 听点点式听力:按材料分的段、预习词、句子讲解、笔记/收藏、复述记录。
+    listenSegs: {},
+    listenWords: {},
+    listenExplain: {},
+    listenNotes: {},
+    listenFavs: {},
+    listenMissed: {},
+    listenRetell: {},
   };
 }
 
@@ -135,6 +143,26 @@ function normalize(raw) {
   next.cafeDone = raw.cafeDone || {};
   next.edits = raw.edits || {};
   next.grammarGuides = raw.grammarGuides || {};
+  // 听力改成四步(预习/盲听/精听/跟读):旧的三步记号整体 +1
+  // (0 盲听 -> 1, 1 精听 -> 2, 2 跟读 -> 3),只跑一次。
+  // 以前已经练完的课保持练完:预习是新加的步,旧的完成课直接算上它,
+  // 免得练完的记录掉回 3/4。预习卡片随时能点开看。
+  if (!raw.listenFlowV1) {
+    for (const lesson of Object.values(next.lessons)) {
+      if (!lesson || !Array.isArray(lesson.steps)) continue;
+      const wasComplete = [0, 1, 2].every((step) => lesson.steps.includes(step));
+      lesson.steps = [...new Set(lesson.steps.map((step) => Math.min(step + 1, 3)))];
+      if (wasComplete) lesson.steps = [0, 1, 2, 3];
+    }
+    next.listenFlowV1 = true;
+  }
+  next.listenSegs = raw.listenSegs || {};
+  next.listenWords = raw.listenWords || {};
+  next.listenExplain = raw.listenExplain || {};
+  next.listenNotes = raw.listenNotes || {};
+  next.listenFavs = raw.listenFavs || {};
+  next.listenMissed = raw.listenMissed || {};
+  next.listenRetell = raw.listenRetell || {};
   next.devices = raw.devices || [];
   if (next.activeLang !== "en" && next.activeLang !== "ko") next.activeLang = "ko";
   if (!["zh", "en", "ko"].includes(next.settings.uiLang)) next.settings.uiLang = "zh";
@@ -275,7 +303,10 @@ export function diaryProgress(day) {
 
 export function lessonProgress(id) {
   if (!state.lessons[id]) state.lessons[id] = { steps: [], replays: 0, listens: 0, reads: 0, gistCorrect: 0, gistTotal: 0, resume: 0 };
-  return state.lessons[id];
+  const prog = state.lessons[id];
+  if (!prog.segSteps) prog.segSteps = {};
+  if (!prog.lineListens) prog.lineListens = {};
+  return prog;
 }
 
 export function markStep(list, step) {
