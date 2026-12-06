@@ -195,6 +195,12 @@ ${lang === "ko" ? "罗马音" : "音标"}：……
 // merged subtitle sentences.
 export const TRANSLATE_BATCH_SIZE = 15;
 
+// 句子多的大段落用小一点的包:一次翻 15 句长句容易顶到输出上限,
+// 截断了整包都白翻;8 句一包留的余量大,坏一包也只丢 8 句。
+export function translateBatchSize(total) {
+  return total > 45 ? 8 : TRANSLATE_BATCH_SIZE;
+}
+
 export function splitBatches(items, size = TRANSLATE_BATCH_SIZE) {
   const out = [];
   for (let i = 0; i < (items || []).length; i += size) out.push(items.slice(i, i + size));
@@ -224,22 +230,33 @@ export function parseTranslations(text, count) {
   for (const raw of String(text || "").split(/\n+/)) {
     const line = raw.trim();
     if (!line) continue;
-    const m = line.match(/^(\d+)\s*[.、:：]\s*(.*)$/);
+    const m = line.match(/^(\d+)\s*[.、:：)）\]]\s*(.*)$/);
     if (m) {
       const n = Number(m[1]);
-      if (n >= 1 && n <= count && m[2].trim()) numbered.set(n, m[2].trim());
+      if (n >= 0 && n <= count && m[2].trim()) numbered.set(n, stripQuotes(m[2].trim()));
     } else {
-      plain.push(line);
+      plain.push(stripQuotes(line));
     }
   }
   if (numbered.size) {
-    for (let i = 1; i <= count; i++) out[i - 1] = numbered.get(i) || "";
+    // 0 起号的也认(完整的 0..count-1 一套),但 1 起号优先。
+    const zeroBased = numbered.has(0) && numbered.size === count && !numbered.has(count);
+    for (let i = 1; i <= count; i++) out[i - 1] = numbered.get(zeroBased ? i - 1 : i) || "";
     return out;
   }
   // No numbers at all: only trust the answer if it has exactly one line
   // per source line, in order.
   if (plain.length === count) return plain;
   return out;
+}
+
+// 译文两头的引号(“…”、"…"、'…')是 AI 的包装,不是译文本身,去掉一层。
+function stripQuotes(text) {
+  const pairs = [["“", "”"], ['"', '"'], ["'", "'"], ["「", "」"]];
+  for (const [open, close] of pairs) {
+    if (text.length >= 2 && text.startsWith(open) && text.endsWith(close)) return text.slice(open.length, text.length - close.length).trim();
+  }
+  return text;
 }
 
 // Translate the zh-missing lines of `lines` (line objects with .text/.zh)
@@ -253,7 +270,7 @@ export async function translateLines(lines, lang, onProgress) {
   let failed = 0;
   let done = 0;
   const total = missing.length;
-  for (const batch of splitBatches(missing)) {
+  for (const batch of splitBatches(missing, translateBatchSize(total))) {
     try {
       const answer = await askAI(translateBatchPrompt({ lang, lines: batch.map((line) => line.text) }), 1100);
       const parsed = parseTranslations(answer, batch.length);
