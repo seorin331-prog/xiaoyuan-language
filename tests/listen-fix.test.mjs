@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { longestWord } from "../js/util.js";
-import { ensurePhrases, fallbackPhrases, getPhrases, parsePhrases, segKey } from "../js/listen-flow.js";
+import { ensurePhrases, fallbackPhrases, fillMissingPhrases, getPhrases, localPhrasesForLine, parsePhrases, segKey } from "../js/listen-flow.js";
 import { catalog } from "../content/index.js";
 import { render } from "../js/views.js";
 import { ui } from "../js/session.js";
@@ -19,6 +19,7 @@ const lessonId = catalog.lessons[0].id;
 const lines = catalog.lessons[0].lines;
 const dispatchSrc = readFileSync(new URL("../js/dispatch.js", import.meta.url), "utf8");
 const listenFlowSrc = readFileSync(new URL("../js/listen-flow.js", import.meta.url), "utf8");
+const mainSrc = readFileSync(new URL("../js/main.js", import.meta.url), "utf8");
 
 test("transcript AI 讲解 opens the new sentence sheet, not the old one", () => {
   // 转录工具条和精听点句子走同一条路:都开 openSentenceDetail(新底页)。
@@ -70,6 +71,25 @@ test("parsePhrases tolerates prose around the JSON and a wrapped object", () => 
   assert.deepEqual(objectWrapped, { 1: [{ text: "kind of", meaning: "有点" }] });
   assert.equal(parsePhrases("not json", 2), null);
   assert.deepEqual(parsePhrases("[]", 2), {});
+  // 意思空着也收:没写意思也值得画线,点开会提示去看 AI 讲解。
+  assert.deepEqual(parsePhrases('[{"line":0,"text":"make room for"}]', 1), { 0: [{ text: "make room for", meaning: "" }] });
+});
+
+test("localPhrasesForLine picks phrasal patterns and falls back to the longest word", () => {
+  // 3 词固定搭配优先:cup of tea、lot of time。
+  assert.deepEqual(localPhrasesForLine("Good morning. A cup of tea, please.", "en"), [{ text: "cup of tea", meaning: "" }]);
+  assert.deepEqual(localPhrasesForLine("Thank you. I have a lot of time.", "en"), [{ text: "lot of time", meaning: "" }]);
+  // 2 词动词短语:wake up。
+  assert.deepEqual(localPhrasesForLine("Please wake up early.", "en"), [{ text: "wake up", meaning: "" }]);
+  // 没搭配就标最长的内容词。
+  assert.deepEqual(localPhrasesForLine("Hot tea? The blue cup is clean.", "en"), [{ text: "clean", meaning: "" }]);
+  assert.deepEqual(localPhrasesForLine("Enjoy the quiet table.", "en"), [{ text: "Enjoy", meaning: "" }]);
+  // 韩文:助动词搭配(할 수 있다、가고 싶다),没搭配就标最长的词块。
+  assert.deepEqual(localPhrasesForLine("할 수 있어요.", "ko"), [{ text: "할 수 있어요", meaning: "" }]);
+  assert.deepEqual(localPhrasesForLine("가고 싶어요.", "ko"), [{ text: "가고 싶어요", meaning: "" }]);
+  assert.deepEqual(localPhrasesForLine("이것은 정말 심각한 문제예요.", "ko"), [{ text: "문제예요", meaning: "" }]);
+  assert.deepEqual(localPhrasesForLine("", "en"), []);
+  assert.deepEqual(localPhrasesForLine("   ", "ko"), []);
 });
 
 test("fallbackPhrases derives per-line phrases from cached preview words", () => {
@@ -86,13 +106,64 @@ test("fallbackPhrases derives per-line phrases from cached preview words", () =>
     const out = fallbackPhrases(lessonId, lines, "en");
     assert.deepEqual(out[0], [{ text: "cup of", meaning: "一杯" }]);
     assert.deepEqual(out[2], [{ text: "window", meaning: "窗户" }]);
-    assert.equal(out[1], undefined);
-    // 没有缓存就空着,不编造。
+    // 第 1 句没有预习词命中,本地模式补一条(最长的词 clean)。
+    assert.deepEqual(out[1], [{ text: "clean", meaning: "" }]);
+    // 没有缓存也不空着了:本地模式给每句都补一条,8 句都有线画。
     delete state.listenWords[segKey(lessonId, 0)];
-    assert.deepEqual(fallbackPhrases(lessonId, lines, "en"), {});
+    const bare = fallbackPhrases(lessonId, lines, "en");
+    assert.equal(Object.keys(bare).length, 8);
+    assert.deepEqual(bare[0], [{ text: "cup of tea", meaning: "" }]);
+    assert.deepEqual(bare[3], [{ text: "sugar", meaning: "" }]);
+    assert.deepEqual(bare[5], [{ text: "minutes", meaning: "" }]);
+    assert.deepEqual(bare[6], [{ text: "lot of time", meaning: "" }]);
   } finally {
     importData(before);
   }
+});
+
+test("getPhrases returns local fallback phrases with no detail, no AI pass, no preview words", () => {
+  const before = exportData();
+  try {
+    state.listenPhrases[lessonId] = fallbackPhrases(lessonId, lines, "en");
+    for (let i = 0; i < lines.length; i++) {
+      const phrases = getPhrases(lessonId, i);
+      assert.ok(phrases.length >= 1, `line ${i} has a phrase`);
+    }
+    assert.deepEqual(getPhrases(lessonId, 0), [{ text: "cup of tea", meaning: "" }]);
+  } finally {
+    importData(before);
+  }
+});
+
+test("transcript renders coloured underlines for all lines using only the fallback", () => {
+  const before = exportData();
+  try {
+    state.lessons[lessonId] = { steps: [], replays: 0 };
+    state.listenPhrases[lessonId] = fallbackPhrases(lessonId, lines, "en");
+    const html = render(route(`#/listen/${lessonId}/transcript`));
+    const marks = html.match(/class="key-phrase c[0-3]"/g) || [];
+    assert.ok(marks.length >= 8, `expected at least 8 phrase underlines, got ${marks.length}`);
+  } finally {
+    importData(before);
+  }
+});
+
+test("fillMissingPhrases tops up lines the AI left empty", () => {
+  const filled = fillMissingPhrases(lessonId, { 0: [{ text: "a cup of tea", meaning: "一杯茶" }] }, lines, "en");
+  assert.deepEqual(filled[0], [{ text: "a cup of tea", meaning: "一杯茶" }]);
+  assert.deepEqual(filled[1], [{ text: "clean", meaning: "" }]);
+  assert.deepEqual(filled[6], [{ text: "lot of time", meaning: "" }]);
+  assert.equal(Object.keys(filled).length, 8);
+});
+
+test("phrase AI pass retries on a timer and logs the failure", () => {
+  // 20 秒自动重试:main.js 里有定时器,失败(没有或只有本地兜底)才约。
+  assert.match(mainSrc, /function schedulePhraseRetry\(\)/);
+  assert.match(mainSrc, /schedulePhraseRetry\(\);/);
+  assert.match(mainSrc, /phrasesNeedRetry\(piece\.id\)/);
+  assert.match(listenFlowSrc, /export function phrasesNeedRetry\(pieceId\)/);
+  // 失败不吞掉:控制台留一句原因。
+  assert.match(listenFlowSrc, /console\.warn\("\[phrases\] AI pass failed for"/);
 });
 
 test("ensurePhrases falls back locally when AI fails, and retries on the next open", async () => {
