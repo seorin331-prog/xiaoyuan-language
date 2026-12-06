@@ -52,6 +52,36 @@ export async function transcribeFile(file, lang) {
   }], 1100);
 }
 
+// 复述语音对话的服务端转文字:浏览器录音(15 秒以内)发到 /api/stt,火山
+// 极速 ASR 识别后返回原文。浏览器自带的语音识别不可用或失败时才走这条路。
+export async function transcribeSpeech(blob, lang) {
+  if (!blob || !blob.size) throw new Error("没有录到声音。");
+  if (blob.size > 2.5 * 1024 * 1024) throw new Error("这段录音太长了，说短一点再试。");
+  const data = await blobToBase64Any(blob);
+  let response;
+  try {
+    response = await fetch(apiUrl("/api/stt"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio: data, lang: lang === "ko" ? "ko" : "en" }),
+    });
+  } catch {
+    throw new Error("连接不上语音服务。");
+  }
+  let payload = {};
+  try { payload = await response.json(); } catch { payload = {}; }
+  if (!response.ok) throw new Error(payload.error || `语音服务暂时不可用（HTTP ${response.status}）。`);
+  return String(payload.text || "").trim();
+}
+
+// base64:Node 用 Buffer(测试里),浏览器用 FileReader。
+async function blobToBase64Any(blob) {
+  if (typeof Buffer !== "undefined" && typeof blob.arrayBuffer === "function") {
+    return Buffer.from(await blob.arrayBuffer()).toString("base64");
+  }
+  return blobToBase64(blob);
+}
+
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
