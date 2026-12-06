@@ -323,11 +323,12 @@ test("diary map: a finished day still shows ✓, an unfinished open day shows no
   }
 });
 
-test("diary page aside: no N / 6 progress bar, only the minutes and the unlock note", () => {
+test("diary page: the side card is gone entirely", () => {
   const html = render(route("#/diary/1/0"));
-  assert.match(html, /分钟左右/);
-  assert.match(html, /六步都完成，才能打开下一天/);
-  assert.doesNotMatch(html, /\d \/ 6</);
+  assert.doesNotMatch(html, /<aside/);
+  assert.doesNotMatch(html, /分钟左右/);
+  assert.doesNotMatch(html, /六步都完成/);
+  assert.match(html, /01 · 走进剧情/);
 });
 
 test("wordbook detail: a book opens even when its language is not the active one", async () => {
