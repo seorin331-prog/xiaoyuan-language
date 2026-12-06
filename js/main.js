@@ -208,7 +208,7 @@ function setLearningLang(next) {
 
 document.body.addEventListener("click", (event) => {
   if (swipeMoved) { swipeMoved = false; return; }
-  if (event.target.classList?.contains("modal-bg")) { closeSheet(); return; }
+  if (event.target.classList?.contains("modal-bg")) { const onFav = (location.hash || "").startsWith("#/favorites"); closeSheet(); if (onFav) draw(); return; }
   if (event.target.classList?.contains("book-sheet-bg")) { ui.bookPlan = null; draw(); return; }
   const langButton = event.target.closest("[data-set-lang]");
   if (langButton) { setLearningLang(langButton.dataset.setLang); return; }
