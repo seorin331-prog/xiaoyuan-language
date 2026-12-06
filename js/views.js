@@ -9,6 +9,7 @@ import { dayDone, dayUnlocked, familiarity, lessonDone, masteredCount, recommend
 import { ui } from "./session.js";
 import { DAILY_OPTIONS, buildChoices, dueReviewWords, ensurePlan, learnBatch, meaningPool, planDay, planProgress, remainingNewToday, reviewQuizKind, studyStreak, todayTasks, weekReport } from "./study-plan.js";
 import { findStoredWord, hasWord, state } from "./store.js";
+import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
 import { annotate } from "./phonetics.js";
 import { dayKey, esc, highlightStory } from "./util.js";
@@ -589,6 +590,20 @@ function articles() {
     </section>`);
 }
 
+// One short line per file in 我的文件: sentence count + Chinese-translation
+// progress, or what kind of file it is when there are no sentences yet.
+// Only successfully fetched files (status "ready") are shown at all.
+function importSummary(item) {
+  const lines = item.lines || [];
+  if (lines.length) {
+    const zh = lines.filter((line) => line.zh).length;
+    return `共 ${lines.length} 句 · 中文 ${zh}/${lines.length}`;
+  }
+  if (item.mediaKind === "video") return "视频已保存";
+  if (item.mediaKind === "audio") return "音频已保存";
+  return "已保存";
+}
+
 function importer() {
   const ko = lang() === "ko";
   const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>${name === "YouTube" ? "有字幕可转写" : "尚未连接"}</em></span>`).join("");
@@ -633,7 +648,7 @@ function importer() {
         <div class="bar"><button type="button" class="primary" data-act="generate">按场景生成</button></div>
       </section>
     </form>
-    <h2>我的文件</h2><div class="cards">${state.imports.map((item) => `<a class="card" href="#/source/${item.id}"><b>${esc(item.title)}</b><small>${esc(item.lang)} · ${esc(item.status)}</small><span>${esc(item.reason || "")}</span></a>`).join("") || "<p class='muted'>还没有导入。传一段你喜欢的音频，或者贴一段文字，小源陪你把它变成精听。</p>"}</div>`);
+    <h2>我的文件</h2><div class="cards">${state.imports.filter((item) => item.status === "ready").map((item) => `<a class="card" href="#/source/${item.id}"><b>${esc(item.title)}</b><small>${esc(importSummary(item))}</small></a>`).join("") || "<p class='muted'>还没有成功抓到的文件。贴一个 YouTube 链接、传一段音频，或者粘贴文字试试。</p>"}</div>`);
 }
 
 function drama() {
@@ -657,12 +672,22 @@ function me() {
   const earned = catalog.diary.filter((item) => dayDone(state, item.day));
   const face = earned.length ? "celebrate" : "happy";
   const badges = earned.length ? `<div class="badge-wall">${earned.map((item) => `<article class="badge">${scene("diary", item.day)}<b>${esc(item.title)}</b><small>第 ${item.day} 天</small></article>`).join("")}</div>` : emptyState("face", "还没有徽章。完成第 1 天，就能得到「出发前夜」。", "cheer");
-  return `<div class="me-head">${xiaoyuan(face)}<div><div class="eyebrow">账号</div><h1 class="page-title">${esc(state.user.nickname || "我的")}</h1><p>学习记录在这台设备上。徽章跟着完成的日记走。</p></div></div>${pulseHtml(studyPulse())}<h2>徽章墙</h2>${badges}<label>怎么称呼你<input id="nick" value="${esc(state.user.nickname)}"></label><button type="button" data-act="save-nick">保存本地账号</button>
-    <h2>登录方式</h2><div class="cards">${Object.entries(state.user.providers).map(([name, item]) => `<article class="card"><b>${esc(name)}</b><p>${item.status === "not_connected" ? "尚未连接。不会跳去外部授权，学习进度保存在这台设备。" : esc(item.status)}</p><button type="button" data-act="provider" data-name="${esc(name)}">查看</button></article>`).join("")}</div>
+  return `<div class="me-head">${xiaoyuan(face)}<div><div class="eyebrow">账号</div><h1 class="page-title">${esc(state.user.nickname || "我的")}</h1><p>学习记录保存在这台设备；登录后还会同步到云端，换设备也能接着学。徽章跟着完成的日记走。</p></div></div>${pulseHtml(studyPulse())}<h2>徽章墙</h2>${badges}<label>怎么称呼你<input id="nick" value="${esc(state.user.nickname)}"></label><button type="button" data-act="save-nick">保存本地账号</button>
+    <h2>登录账号</h2>${cloudHtml()}
     <h2>设备</h2>${state.devices.map((device) => `<article class="card"><b>${esc(device.name)}</b><small>${device.primary ? "主设备" : "其他设备"} · ${device.id === state.user.currentDeviceId ? "当前" : ""}</small><div class="bar">${device.primary ? "" : `<button type="button" data-act="primary" data-id="${esc(device.id)}">设为主设备</button>`}${device.id === state.user.currentDeviceId ? "" : `<button type="button" data-act="remove-device" data-id="${esc(device.id)}">移除</button>`}</div></article>`).join("")}
     <h2>语言</h2><label>界面<select data-act="ui-lang"><option value="zh" ${state.settings.uiLang === "zh" ? "selected" : ""}>中文</option><option value="en" ${state.settings.uiLang === "en" ? "selected" : ""}>English</option><option value="ko" ${state.settings.uiLang === "ko" ? "selected" : ""}>한국어</option></select></label><p class="muted">母语讲解目前是中文。学习语言只有英语和韩语。</p>
     <h2>朗读音色</h2>${Object.entries(voices).map(([code, list]) => `<article class="card"><b>${code}</b>${list.map((voice) => `<p><label><input type="radio" name="voice-${code}" data-act="voice" data-lang="${code}" value="${esc(voice.id)}" ${state.settings.voices[code]?.id === voice.id ? "checked" : ""}> ${esc(voice.name)} · ${esc(voice.note)}</label> <button type="button" data-act="preview-voice" data-lang="${code}" data-id="${esc(voice.id)}">试听</button> <button type="button" data-act="favorite-voice" data-lang="${code}" data-id="${esc(voice.id)}">${state.settings.voices[code]?.favorite && state.settings.voices[code]?.id === voice.id ? "已收藏" : "收藏"}</button></p>`).join("")}</article>`).join("")}
-    <h2>进度</h2><div class="bar"><button type="button" data-act="export-progress">导出进度</button><label class="secondary">导入进度<input id="progress-file" type="file" accept="application/json"></label></div><p class="muted">云端的 Apple、Google、微信和手机号还没有连接。导出的文件可以在另一台设备导入。</p>`;
+    <h2>进度</h2><div class="bar"><button type="button" data-act="export-progress">导出进度</button><label class="secondary">导入进度<input id="progress-file" type="file" accept="application/json"></label></div><p class="muted">${esc(syncStatusText(ui.cloud.status, ui.cloud.lastSyncAt))}。导出的文件也可以在另一台设备导入。</p>`;
+}
+
+// 我的 page: email + password login. Logged out shows the form; logged in
+// shows the account, sync status and manual sync / sign-out buttons.
+function cloudHtml() {
+  const c = ui.cloud;
+  if (!c.email) {
+    return `<div class="card cloud-form"><p>用邮箱注册一个账号，学习记录会同步到云端，换设备登录就能接着学。账号只用来存你的学习记录。</p><label>邮箱<input id="cloud-email" class="pill-input" type="email" autocomplete="email" placeholder="你的邮箱"></label><label>密码<input id="cloud-password" class="pill-input" type="password" autocomplete="current-password" placeholder="至少 6 位"></label>${c.message ? `<p class="warn">${esc(c.message)}</p>` : ""}<div class="bar"><button type="button" class="primary" data-act="cloud-signin">登录</button><button type="button" class="secondary" data-act="cloud-signup">注册</button></div></div>`;
+  }
+  return `<div class="card"><p>已登录 · ${esc(c.email)}</p><p class="muted">${esc(syncStatusText(c.status, c.lastSyncAt))}</p>${c.message ? `<p class="warn">${esc(c.message)}</p>` : ""}<div class="bar"><button type="button" class="secondary" data-act="cloud-sync">手动同步</button><button type="button" class="ghost" data-act="cloud-signout">退出登录</button></div></div>`;
 }
 
 function pulseHtml(pulse) {
