@@ -94,7 +94,7 @@ function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false, det
 
 // base:练习只播一段时,编辑的行号也要是整段里的行号,不然合句拆句会改错行。
 export function editHtml(id, lines, base = 0) {
-  return `<div class="edit-list">${lines.map((line, index) => `<label class="edit-row" id="edit-row-${base + index}"><span>${base + index + 1}</span><input data-act="edit-src" data-i="${base + index}" value="${esc(line.text || "")}"><input data-act="edit-zh" data-i="${base + index}" value="${esc(line.zh || "")}"><button type="button" data-act="merge" data-i="${base + index}">与下一句合并</button><button type="button" data-act="split" data-i="${base + index}">拆句</button></label>`).join("")}</div>`;
+  return `<div class="edit-list">${lines.map((line, index) => `<label class="edit-row" id="edit-row-${base + index}"><span>${base + index + 1}</span><input data-act="edit-src" data-i="${base + index}" value="${esc(line.text || "")}"><input data-act="edit-zh" data-i="${base + index}" value="${esc(line.zh || "")}"><button type="button" class="secondary" data-act="merge" data-i="${base + index}">与下一句合并</button><button type="button" class="secondary" data-act="split" data-i="${base + index}">拆句</button></label>`).join("")}</div>`;
 }
 
 export function sceneArt(day) {
