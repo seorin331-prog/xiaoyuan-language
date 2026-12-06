@@ -6,6 +6,7 @@ import {
   isEmptyState,
   syncStatusText,
   translateAuthError,
+  translateSyncError,
   validateEmail,
   validatePassword,
 } from "../js/cloud.js";
@@ -93,6 +94,20 @@ test("translateAuthError: Supabase English errors become plain Chinese", () => {
   assert.equal(translateAuthError({ message: "Failed to fetch" }), "网络连不上云端，学习记录还保存在这台设备。");
   assert.equal(translateAuthError(null), "登录失败，请检查网络后重试。");
   assert.match(translateAuthError({ message: "Something odd happened" }), /登录失败/);
+  assert.equal(translateAuthError({ message: "Something odd happened" }), "登录失败，请检查邮箱密码后重试。");
+});
+
+test("translateSyncError: sync failures stay plain Chinese, never raw DB text", () => {
+  assert.equal(translateSyncError({ message: "Failed to fetch" }), "网络连不上云端，学习记录还保存在这台设备。");
+  assert.equal(
+    translateSyncError({ message: 'insert or update on table "user_progress" violates foreign key constraint "user_progress_user_id_fkey"' }),
+    "账号出了点问题，请退出后重新登录，学习记录还保存在这台设备。",
+  );
+  assert.equal(translateSyncError({ message: "42501 permission denied" }), "账号出了点问题，请退出后重新登录，学习记录还保存在这台设备。");
+  const fallback = translateSyncError({ message: "Something odd happened" });
+  assert.equal(fallback, "同步失败，学习记录还保存在这台设备，稍后再试。");
+  assert.doesNotMatch(fallback, /user_progress|foreign key|登录失败/);
+});
 });
 
 test("syncStatusText: every status has a plain-Chinese line", () => {
