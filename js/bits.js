@@ -1,8 +1,19 @@
-import { annotate } from "./phonetics.js";
 import { ui } from "./session.js";
+import { state } from "./store.js";
+import { getPhrases } from "./listen-flow.js";
 import { esc, linkify } from "./util.js";
 
 const linkStore = new Map();
+
+// 字幕设置(4b):原文/翻译各是 显示 | 单击显示 | 不显示。
+// 单击显示:那句被点开才露出来(点的时候还会读那句);不显示:永远不露。
+// 盲听那步自己藏字,不受这个管。
+export function subHidden(kind, pieceId, index) {
+  const mode = state.settings?.[kind] || "show";
+  if (mode === "hide") return true;
+  if (mode === "tap" && !ui.revealed?.has(`${pieceId}:${index}`)) return true;
+  return false;
+}
 
 export function rememberLinks(id, links) {
   linkStore.set(id, links);
@@ -27,9 +38,9 @@ export function bar(done, total) {
 
 export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false, base = 0, segPlay = false, detailMode = false, missed = null }) {
   ui.piece = id || "";
-  const cap = hideText ? "off" : ui.cap;
+  // cap 只剩一个意思:盲听就 "off"(整行字都藏着),不盲听就按字幕设置来。
+  const cap = hideText ? "off" : "bi";
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
-  const missingZh = !hideText && (lines || []).some((line) => !(line.zh || "").trim() && (line.text || "").trim());
   // Diary step 2 blind listening and the listen flow: only the core
   // controls, and the lines area becomes a compact progress readout
   // instead of blank rows. The imported-material detail page never passes
@@ -50,34 +61,30 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       <label class="player-progress">进度<input id="player-progress" type="range" min="0" max="100" value="0" aria-label="播放进度"></label>
       <span id="player-status" class="sub"></span>
       <label>语速<select data-act="rate">${[0.75, 1, 1.25].map((rate) => `<option value="${rate}" ${Number(ui.rate) === rate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
-      ${blind ? "" : `<label>字幕<select data-act="cap" ${hideText ? "disabled" : ""}>
-        <option value="off" ${cap === "off" ? "selected" : ""}>关闭</option>
-        <option value="src" ${cap === "src" ? "selected" : ""}>原文</option>
-        <option value="bi" ${cap === "bi" ? "selected" : ""}>双语</option>
-      </select></label>`}
+      ${blind ? "" : `<button type="button" class="secondary" data-act="subtitle-settings">字幕</button>`}
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
-      ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${media}
     ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, base + index, lang, manuals, cap, showLinks, detailMode, missed)).join("")}</div>`}
     <div class="bar">
       ${collapseTools ? `<button type="button" class="secondary" data-act="player-more">${ui.playerMore ? "收起" : "更多"}</button>${ui.playerMore ? tools : ""}` : tools}
-      ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${ui.editing ? editHtml(id, lines, base) : ""}
   </section>`;
 }
 
 function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false, detailMode = false, missed = null) {
-  const links = annotate(line.text || "", lang, manuals);
-  rememberLinks(`${piece}:${index}`, links);
-  // detailMode(精听):点一句打开详情底页,而不是直接读;没听懂的句标出来。
+  // cap === "off" 是盲听:整行字都藏着,字幕设置不管它;不盲听就按字幕设置来。
+  // detailMode(精听):点一句打开详细底页,而不是直接读;没听懂的句标出来。
+  // 发音小标签(连音/紧音化…)已按用户要求从听力流程里拿掉,日记关键句那里还留着。
+  const blind = cap === "off";
+  const srcHidden = blind || subHidden("captions", piece, index);
+  const zhHidden = blind || subHidden("captionsZh", piece, index);
   return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="${detailMode ? "sentence-detail" : "play-line"}" title="${detailMode ? "点一下打开这句的详细讲解" : "点一下就读这句"}">
     <div class="who">${esc(line.speaker || "")}</div>
-    <p class="src ${cap === "off" ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "" })}</p>
-    <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
+    <p class="src ${srcHidden ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "", phrases: getPhrases(piece, index) })}</p>
+    <p class="zh ${zhHidden ? "hidden" : ""}">${esc(line.zh || "")}</p>
     ${missed?.has(index) ? `<p class="missed-badge">⚠ 上次盲听没听懂</p>` : ""}
-    ${!showLinks || cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
       ${detailMode || cap === "off" ? "" : `<button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
     </div>
