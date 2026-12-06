@@ -27,39 +27,40 @@ test("isEmptyState: only real learning counts as non-empty", () => {
 
 test("decideSync: no cloud row uploads local, empty local downloads cloud", () => {
   assert.deepEqual(
-    decideSync({ localEmpty: false, localUpdatedAt: 1000, cloudRow: null }),
+    decideSync({ localEmpty: false, cloudRow: null }),
     { action: "push", reason: "no-cloud-row" },
   );
   assert.deepEqual(
-    decideSync({ localEmpty: true, localUpdatedAt: 0, cloudRow: null }),
+    decideSync({ localEmpty: true, cloudRow: null }),
     { action: "push", reason: "no-cloud-row" },
   );
   assert.deepEqual(
-    decideSync({ localEmpty: true, localUpdatedAt: 1000, cloudRow: { data: {}, updated_at: "2026-12-05T00:00:00Z" } }),
+    decideSync({ localEmpty: true, cloudRow: { data: {}, updated_at: "2026-12-05T00:00:00Z" } }),
     { action: "pull", reason: "local-empty" },
   );
 });
 
-test("decideSync: newer side wins, equal means in sync", () => {
+test("decideSync: both sides with content merge, timestamps no longer decide", () => {
   const cloudNewer = { data: {}, updated_at: "2026-12-06T12:00:00Z" };
-  const cloudOlder = { data: {}, updated_at: "2026-12-05T12:00:00Z" };
-  const localMs = Date.parse("2026-12-06T00:00:00Z");
+  const cloudOlder = { data: {}, updated_at: "2026-12-05T00:00:00Z" };
+  // A newer cloud copy must not wipe local progress, and a newer local
+  // copy must not wipe the account's other-device progress: both merge.
   assert.deepEqual(
-    decideSync({ localEmpty: false, localUpdatedAt: localMs, cloudRow: cloudNewer }),
-    { action: "pull", reason: "cloud-newer" },
+    decideSync({ localEmpty: false, cloudRow: cloudNewer }),
+    { action: "merge", reason: "both-have-content" },
   );
   assert.deepEqual(
-    decideSync({ localEmpty: false, localUpdatedAt: localMs, cloudRow: cloudOlder }),
-    { action: "push", reason: "local-newer" },
+    decideSync({ localEmpty: false, cloudRow: cloudOlder }),
+    { action: "merge", reason: "both-have-content" },
   );
   assert.deepEqual(
-    decideSync({ localEmpty: false, localUpdatedAt: localMs, cloudRow: { data: {}, updated_at: "2026-12-06T00:00:00Z" } }),
-    { action: "none", reason: "in-sync" },
+    decideSync({ localEmpty: false, cloudRow: { data: {}, updated_at: "2026-12-06T00:00:00Z" } }),
+    { action: "merge", reason: "both-have-content" },
   );
-  // An unreadable cloud timestamp is treated as "very old", so local wins.
+  // An unreadable cloud timestamp changes nothing either.
   assert.deepEqual(
-    decideSync({ localEmpty: false, localUpdatedAt: localMs, cloudRow: { data: {}, updated_at: "not-a-date" } }),
-    { action: "push", reason: "local-newer" },
+    decideSync({ localEmpty: false, cloudRow: { data: {}, updated_at: "not-a-date" } }),
+    { action: "merge", reason: "both-have-content" },
   );
 });
 
@@ -137,10 +138,11 @@ test("mergeNickname: a local nickname survives a pull over a default cloud one",
   assert.equal(mergeNickname("", ""), "小源的同学");
 });
 
-test("decideSync: a nickname-only local record is pushed when local is newer, not pulled", () => {
-  // isEmptyState now returns false for it, so the timestamp comparison runs.
+test("decideSync: a nickname-only local record merges with the cloud row, not pulled", () => {
+  // isEmptyState returns false for it, so it reaches the merge case: the
+  // nickname rule (not a wholesale pull) decides which name survives.
   assert.deepEqual(
-    decideSync({ localEmpty: false, localUpdatedAt: Date.parse("2026-12-06T00:00:00Z"), cloudRow: { data: {}, updated_at: "2026-12-05T00:00:00Z" } }),
-    { action: "push", reason: "local-newer" },
+    decideSync({ localEmpty: false, cloudRow: { data: {}, updated_at: "2026-12-05T00:00:00Z" } }),
+    { action: "merge", reason: "both-have-content" },
   );
 });
