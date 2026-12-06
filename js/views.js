@@ -683,7 +683,6 @@ function listen(route) {
       <a role="tab" aria-selected="${tab === "retell"}" class="${tab === "retell" ? "active" : ""}" href="#/listen/${esc(id)}/retell">复述</a>
     </nav>`}
     ${body}
-    ${tab === "edit" ? "" : `<aside class="card listen-side">${bar(prog.steps.length, 4)}<p>练习进度 ${prog.steps.length}/4 步 · 盲听重播 ${prog.replays || 0} 次</p><a class="chip-link" href="#/source/${esc(id)}">📄 资料页</a></aside>`}
   </div>`;
 }
 
@@ -753,7 +752,7 @@ function listenTranscript(piece, lines, segments, prog) {
         <button type="button" data-act="listen-more" aria-label="更多">•••</button>
       </div>
     </div>
-    <p class="muted">点一句就播那一句。点分段可以跳去练那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
+    <p class="muted">点一句就从这句开始连着读，读到全文末尾才停；想停就按暂停。点分段可以跳去练那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
     ${translationNote(piece, lines)}
     <div class="transcript-lines">${rows}</div>
     ${piece.mediaKey ? `<audio id="media" class="media" data-media="${esc(piece.mediaKey)}" hidden></audio>` : ""}
