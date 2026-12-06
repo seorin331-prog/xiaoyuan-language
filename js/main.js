@@ -1,7 +1,7 @@
 import { idbGet } from "./idb.js";
 import { setQuotaHandler } from "./audio.js";
 import { applyWordFilters, dispatch, onChange, onGrammarInput, setRenderer } from "./dispatch.js";
-import { openQuota, closeSheet } from "./sheets.js";
+import { openQuota, closeSheet, ensureGrammarGuides } from "./sheets.js";
 import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
 import { dayKey, esc } from "./util.js";
@@ -127,6 +127,8 @@ function bindMapSlider() {
 }
 
 async function hydrate() {
+  // Usage cheat-sheets generate in the background once per grammar id.
+  ensureGrammarGuides();
   const media = document.getElementById("media");
   if (!media?.dataset.media || media.src) return;
   try {
