@@ -1003,17 +1003,17 @@ function finishLs(id, step) {
   ui.cheer = { mood: "cheer", text: "这一步完成了。小源在给你加油。" };
   popSticker("完成一步");
   const piece = loadPiece(id);
-  if (piece && [0, 1, 2, 3].every((item) => prog.steps.includes(item))) {
+  if (piece && [0, 1, 2].every((item) => prog.steps.includes(item))) {
     prog.completedAt = new Date().toISOString();
     checkIn(`lesson-${id}`);
     scheduleBare({ id, title: piece.title, lang: piece.lang || "en" });
     ui.mood = "celebrate";
-    ui.cheer = { mood: "celebrate", text: "四步都完成了。小源在庆祝。" };
+    ui.cheer = { mood: "celebrate", text: "三步都完成了。小源在庆祝。" };
     popSticker("打卡");
-    toast("四步都完成了。明天可以无字幕再听一遍。");
+    toast("三步都完成了。明天可以无字幕再听一遍。");
   }
   save();
-  if (step < 3) location.hash = `#/listen/${id}/${step + 1}`;
+  if (step < 2) location.hash = `#/listen/${id}/${step + 1}`;
   else render();
 }
 
