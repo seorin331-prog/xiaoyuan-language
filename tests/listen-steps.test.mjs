@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { catalog } from "../content/index.js";
 import { lessonDone } from "../js/progress.js";
 import { render } from "../js/views.js";
@@ -171,5 +172,17 @@ test("ancient stored steps run both migrations in order", () => {
     assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2, 3]);
   } finally {
     importData(before);
+  }
+});
+
+test("dispatch imports openSheet (regression: #N progress sheet)", () => {
+  // 2026-12-06 线上实测:点练习页左上角 #N 弹 "openSheet is not defined",
+  // 练习进度打不开——dispatch.js 调了 sheets.js 的 openSheet 却没引进来。
+  // 静态守住:凡是 dispatch.js 里调的 sheets.js 导出函数,都必须在 import 里。
+  const dispatch = readFileSync(new URL("../js/dispatch.js", import.meta.url), "utf8");
+  const importLine = dispatch.match(/import \{([^}]*)\} from "\.\/sheets\.js"/)?.[1] || "";
+  const imported = new Set(importLine.split(",").map((name) => name.trim()).filter(Boolean));
+  for (const fn of ["openSheet", "closeSheet", "openExplain", "openListenSentence", "openWord", "playAudioUrl", "playSay", "saveFromSheet", "fillExplain", "fillGrammarExplain", "openLink"]) {
+    assert.ok(imported.has(fn), `dispatch.js must import ${fn} from sheets.js`);
   }
 });
