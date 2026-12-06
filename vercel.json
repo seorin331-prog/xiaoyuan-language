@@ -6,6 +6,9 @@
     "api/tts.js": {
       "maxDuration": 60
     },
+    "api/stt.js": {
+      "maxDuration": 60
+    },
     "api/youtube-transcript.js": {
       "maxDuration": 60
     },
