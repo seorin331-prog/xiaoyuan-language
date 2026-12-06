@@ -8,7 +8,7 @@ import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, to
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
-import { parseCefr, streakFrom, weekCount } from "./progress.js";
+import { streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
 import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
@@ -21,7 +21,6 @@ import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, u
 
 let render = () => {};
 let shadowMode = "lag";
-let extensiveTimer = 0;
 let fillingZhId = "";
 
 // Import page drag-and-drop: dropping audio/video onto the dropzone fills the
@@ -209,11 +208,6 @@ async function run(act, el) {
     toast(sync.ok ? "已同步到最新。" : "这次没能同步，学习记录还保存在这台设备。");
     return render();
   }
-  if (act === "resume") { const prog = lessonProgress(el.dataset.id); location.hash = `#/listen/${el.dataset.id}/2`; ui.index = prog.resume || 0; return; }
-  if (act === "extensive") return startExtensive();
-  if (act === "cefr") return analyzeCefr(el.dataset.id);
-  if (act === "add-collection") return addCollection();
-  if (act === "toggle-collection") return toggleCollection(el);
   if (act === "word-filter") {
     ui.wordFilter = el.dataset.filter || "all";
     document.querySelectorAll("[data-act='word-filter']").forEach((chip) => chip.classList.toggle("on", chip.dataset.filter === ui.wordFilter));
@@ -1319,52 +1313,5 @@ export function applyWordFilters() {
     hint.textContent = filter === "wrong" ? "还没有常错的词。答错两次以上的词会出现在这里。" : query ? "没有找到匹配的词。" : "这个筛选下还没有词。";
   } else if (hint) {
     hint.remove();
-  }
-}
-
-function addCollection() {
-  const name = document.getElementById("collection-name")?.value.trim();
-  if (!name) return;
-  state.collections.push({ id: uid("col"), name, itemIds: [] });
-  save();
-  render();
-}
-
-function toggleCollection(el) {
-  const collection = state.collections.find((item) => item.id === el.dataset.id);
-  if (!collection) return;
-  const item = el.dataset.item;
-  collection.itemIds = collection.itemIds.includes(item) ? collection.itemIds.filter((id) => id !== item) : [...collection.itemIds, item];
-  save();
-}
-
-function startExtensive() {
-  const clock = document.getElementById("extensive-clock");
-  const started = Date.now();
-  clearInterval(extensiveTimer);
-  extensiveTimer = setInterval(() => {
-    const seconds = Math.round((Date.now() - started) / 1000);
-    if (clock) clock.textContent = `泛看 ${seconds} 秒。这只记在熏听时间里。`;
-    if (seconds % 15 === 0) { state.stats.passiveMs += 15000; save(); }
-  }, 1000);
-}
-
-async function analyzeCefr(id) {
-  const piece = loadPiece(id);
-  const note = document.getElementById("source-note");
-  if (!piece) return;
-  if ((piece.lang || "en") === "ko") { if (note) note.textContent = "韩语不使用 CEFR，按 40 音、TOPIK 和日记顺序。"; return; }
-  if (note) note.textContent = "正在看这段英语大概是哪个等级…";
-  try {
-    const text = (piece.lines || []).map((line) => line.text).join(" ");
-    const level = parseCefr(await askAI(`Classify this English learner audio transcript as exactly one of A1 A2 B1 B2 C1 C2. Reply with only the level.\n${text}`, 40));
-    if (!level) throw new Error("没有得到 A1 到 C2 的等级。");
-    const target = state.imports.find((item) => item.id === id);
-    if (target) target.cefr = level;
-    else state.edits[`${id}-cefr`] = level;
-    save();
-    if (note) note.textContent = `大约是 ${level}。`;
-  } catch (error) {
-    if (note) note.textContent = error.message;
   }
 }
