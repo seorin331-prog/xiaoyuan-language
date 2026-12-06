@@ -83,7 +83,7 @@ export function linkify(text, lang, extra = {}) {
   let color = 0;
   for (const span of spans) {
     html += wordsHtml(source.slice(index, span.start));
-    html += `<button type="button" class="key-phrase c${color++ % 4}" data-act="phrase" data-phrase="${esc(span.phrase.text)}" data-meaning="${esc(span.phrase.meaning || "")}" data-note="${esc(span.phrase.note || "")}" data-lang="${lang}" data-sentence="${esc(extra.sentence || source)}">${esc(source.slice(span.start, span.end))}</button>`;
+    html += `<button type="button" class="key-phrase c${color++ % 4}" data-act="phrase" data-phrase="${esc(span.phrase.text)}" data-meaning="${esc(span.phrase.meaning || "")}" data-note="${esc(span.phrase.note || "")}" data-lang="${lang}" data-sentence="${esc(extra.sentence || source)}" data-zh="${esc(extra.zh || "")}">${esc(source.slice(span.start, span.end))}</button>`;
     index = span.end;
   }
   html += wordsHtml(source.slice(index));
