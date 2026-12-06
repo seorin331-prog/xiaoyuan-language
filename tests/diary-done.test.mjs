@@ -12,11 +12,10 @@ function record(patch = {}) {
 }
 
 test("dayDone: all six steps count as done even without completedAt", () => {
-  // The exact reported symptom: the map pill and the diary aside both
-  // show 6/6 steps, but the day does not count as finished because an
-  // account merge dropped completedAt. Step 5 only ever enters a diary
-  // day's steps via finishDay, so six steps present means the day was
-  // finished.
+  // The exact reported symptom: the day does not count as finished
+  // because an account merge dropped completedAt (the map pill used to
+  // show 6/6 instead of ✓). Step 5 only ever enters a diary day's steps
+  // via finishDay, so six steps present means the day was finished.
   assert.equal(dayDone({ diaryDays: { 1: { steps: [0, 1, 2, 3, 4, 5] } } }, 1), true);
   assert.equal(dayDone({ diaryDays: { 1: { steps: [0, 1, 2, 3, 4] } } }, 1), false, "five steps without completedAt is not done");
   assert.equal(dayDone({ diaryDays: { 1: { steps: [0, 1], completedAt: "2026-12-05T10:00:00.000Z" } } }, 1), true, "completedAt still counts on its own");
