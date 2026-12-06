@@ -13,11 +13,11 @@ import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
 import { annotate } from "./phonetics.js";
 import { renderGrammarGuide } from "./api.js";
-import { linkify } from "./util.js";
+import { linkify, longestWord } from "./util.js";
 import { highlightEnding, matchDialogueLines } from "./grammar-match.js";
 import { dayKey, esc, highlightStory } from "./util.js";
 import { VOICES } from "./voices.js";
-import { PRACTICE_STEP_LABELS, RETELL_OPENER, getPhrases, getPreviewWords, getSegments, lineKey, segKey, segStepsOf, segmentDone } from "./listen-flow.js";
+import { PRACTICE_STEP_LABELS, RETELL_OPENER, getPhrases, getPreviewWords, getSegments, lineKey, segKey, segStepsOf, segmentDone, translationStatus } from "./listen-flow.js";
 
 const KO_STEPS = ["走进剧情", "遇见新词", "听懂对话", "拆解语法", "自己表达", "回顾收获"];
 
@@ -293,7 +293,7 @@ function learnPage(bookId) {
   return `<div class="eyebrow">${book.lang === "ko" ? "한국어" : "ENGLISH"} · ${esc(book.title)}</div><h1 class="page-title">今天的新词</h1>
     <div class="vocab-swipe" data-learn-swipe><div class="vocab-swipe-top"><span class="pill">第 ${session.i + 1} / ${session.total} 张 · 第 ${session.round} 轮</span><span>已认识 ${known} / ${session.total}</span></div>
     <article class="vocab-study-card" data-act="learn-flip">${session.flipped ? back : front}</article>
-    <div class="vocab-swipe-controls"><button type="button" class="secondary" data-act="learn-move" data-dir="-1" ${session.i === 0 ? "disabled" : ""}>← 上一个</button>
+    <div class="vocab-swipe-controls learn-controls"><button type="button" class="secondary" data-act="learn-move" data-dir="-1" ${session.i === 0 ? "disabled" : ""}>← 上一个</button>
     ${session.flipped ? `<button type="button" class="primary" data-act="learn-grade" data-grade="2">认识</button><button type="button" class="secondary" data-act="learn-grade" data-grade="1">模糊</button><button type="button" class="secondary" data-act="learn-grade" data-grade="0">不认识</button>` : `<button type="button" class="primary" data-act="learn-flip">翻面看意思</button>`}
     <button type="button" class="secondary" data-act="learn-move" data-dir="1" ${session.i === session.items.length - 1 ? "disabled" : ""}>下一个 →</button></div>
     <p class="vocab-swipe-hint">不认识和模糊的会再来一轮，直到全部认识。今天的新词背完，才算完成。</p></div>`;
@@ -687,6 +687,39 @@ function listen(route) {
   </div>`;
 }
 
+// 转录和盲听共用的两行播放条:上行时间/进度,下行控制钮,下面再跟一个“回到
+// 当前”悬浮按钮。转录有分段钮(主按钮走 listen-play),盲听没有(主按钮走
+// blind-play,从当前句续播)。base 是这段在整段里的起始句,盲听按段里算
+// 第 X 句;转录 base 是 0。
+function listenPlayerbar(piece, lines, { segBtn = false, playAct = "listen-play", base = 0 } = {}) {
+  const at = Math.max(0, Math.min((ui.index || 0) - base, lines.length - 1));
+  return `<div class="listen-playerbar" role="region" aria-label="播放器">
+      <div class="listen-timerow">
+        <span class="listen-time" id="listen-time-cur">${piece.mediaKey ? "0:00" : `第 ${at + 1} 句`}</span>
+        <input id="listen-seek" type="range" min="0" max="${piece.mediaKey ? 100 : Math.max(0, lines.length - 1)}" value="${piece.mediaKey ? 0 : at}" data-act="listen-seek" aria-label="播放进度">
+        <span class="listen-time" id="listen-time-total">${piece.mediaKey ? "--:--" : `共 ${lines.length} 句`}</span>
+      </div>
+      <div class="listen-controls">
+        <button type="button" data-act="listen-loop" aria-label="循环本句">${ui.loop ? "循环中" : "循环"}</button>
+        ${segBtn ? `<button type="button" data-act="listen-seg-btn" aria-label="分段">分段</button>` : ""}
+        <button type="button" data-act="listen-prev" aria-label="上一句">上一句</button>
+        <button type="button" class="player-main" data-act="${playAct}" aria-label="播放当前句">▶</button>
+        <button type="button" data-act="listen-next-line" aria-label="下一句">下一句</button>
+        <button type="button" data-act="listen-rate" aria-label="倍速">${ui.rate || 1}×</button>
+        <button type="button" data-act="subtitle-settings" aria-label="字幕设置">字幕</button>
+      </div>
+    </div>
+    <button type="button" class="listen-back-fab fab-hidden" data-act="listen-back" aria-label="回到当前句">回到当前</button>`;
+}
+
+// 转录页的翻译状态:缺中文时先露一句“正在补中文…”,补失败了换成重试按钮。
+function translationNote(piece, lines) {
+  const status = translationStatus(piece.id, lines);
+  if (!status.missing) return "";
+  if (status.failed && !status.working) return `<p class="translate-note"><button type="button" class="secondary" data-act="retry-translations" data-id="${esc(piece.id)}">翻译没取到，点一下重试</button></p>`;
+  return `<p class="muted translate-note">正在补中文…</p>`;
+}
+
 // ---- 转录 ----
 function listenTranscript(piece, lines, segments, prog) {
   const langName = piece.lang === "ko" ? "ko" : "en";
@@ -721,25 +754,10 @@ function listenTranscript(piece, lines, segments, prog) {
       </div>
     </div>
     <p class="muted">点一句就播那一句。点分段可以跳去练那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
+    ${translationNote(piece, lines)}
     <div class="transcript-lines">${rows}</div>
     ${piece.mediaKey ? `<audio id="media" class="media" data-media="${esc(piece.mediaKey)}" hidden></audio>` : ""}
-    <div class="listen-playerbar" role="region" aria-label="播放器">
-      <div class="listen-timerow">
-        <span class="listen-time" id="listen-time-cur">${piece.mediaKey ? "0:00" : `第 ${Math.max(0, Math.min(ui.index || 0, lines.length - 1)) + 1} 句`}</span>
-        <input id="listen-seek" type="range" min="0" max="${piece.mediaKey ? 100 : Math.max(0, lines.length - 1)}" value="${piece.mediaKey ? 0 : Math.max(0, Math.min(ui.index || 0, lines.length - 1))}" data-act="listen-seek" aria-label="播放进度">
-        <span class="listen-time" id="listen-time-total">${piece.mediaKey ? "--:--" : `共 ${lines.length} 句`}</span>
-      </div>
-      <div class="listen-controls">
-        <button type="button" data-act="listen-loop" aria-label="循环本句">${ui.loop ? "循环中" : "循环"}</button>
-        <button type="button" data-act="listen-seg-btn" aria-label="分段">分段</button>
-        <button type="button" data-act="listen-prev" aria-label="上一句">上一句</button>
-        <button type="button" class="player-main" data-act="listen-play" aria-label="播放当前句">▶</button>
-        <button type="button" data-act="listen-next-line" aria-label="下一句">下一句</button>
-        <button type="button" data-act="listen-rate" aria-label="倍速">${ui.rate || 1}×</button>
-        <button type="button" data-act="subtitle-settings" aria-label="字幕设置">字幕</button>
-      </div>
-    </div>
-    <button type="button" class="listen-back-fab fab-hidden" data-act="listen-back" aria-label="回到当前句">回到当前</button>
+    ${listenPlayerbar(piece, lines, { segBtn: true })}
     <p class="muted player-hint">字幕按钮可以调原文和翻译是显示、点一下再显示，还是不显示。</p>
   </section>`;
 }
@@ -849,9 +867,13 @@ function practiceBlind(piece, segLines, base, langName) {
   const reveal = ui.blindReveal;
   const allLines = linesOf(piece);
   const revealedLine = reveal >= 0 ? allLines[reveal] : null;
-  return `${playerHtml({ id: piece.id, lines: segLines, lang: langName, hideText: true, collapseTools: true, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind, base, segPlay: true })}
+  // 盲听也用和转录一样的完整播放条(时间行 + 循环/上一句/▶/下一句/倍速/
+  // 字幕,没有分段钮);字幕工具还是藏在“更多”后面。playerHtml 只留文稿
+  // 进度行和工具行,原来的瘦控制条不画了。
+  return `${listenPlayerbar(piece, segLines, { playAct: "blind-play", base })}
+  ${playerHtml({ id: piece.id, lines: segLines, lang: langName, hideText: true, collapseTools: true, hideControls: true, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind, base, segPlay: true })}
+  <button type="button" class="listen-missed-fab" data-act="listen-missed" data-id="${esc(piece.id)}" aria-label="听不懂">👂 听不懂</button>
   <div class="bar blind-actions">
-    <button type="button" class="secondary" data-act="listen-missed" data-id="${esc(piece.id)}">听不懂</button>
     ${reveal >= 0 && revealedLine ? `<span class="pill">第 ${reveal - base + 1} 句：${esc(revealedLine.text || "")}</span>` : `<span class="muted">正在播哪句没听懂，就点「听不懂」，那句会露出来，精听时也会标出来。</span>`}
   </div>`;
 }
@@ -873,29 +895,30 @@ function practiceShadow(piece, seg, segLines, base, langName, prog) {
   const keyIdx = (piece.keyLines || []).map(Number).filter((i) => i >= base && i < base + segLines.length);
   const targets = keyIdx.length ? keyIdx : segLines.map((_, i) => base + i);
   if (!targets.length) return `<p class="empty">这一段没有句子。</p>`;
-  const current = targets.includes(ui.shadowLine) ? ui.shadowLine : targets[0];
+  // 下面那排是这段全部的句子(不只是关键句),点哪句就练哪句。
+  const segIdx = segLines.map((_, i) => base + i);
+  const current = segIdx.includes(ui.shadowLine) ? ui.shadowLine : targets[0];
   const line = allLines[current];
   if (!line) return `<p class="empty">这一段没有句子。</p>`;
-  // 重点词:这句的讲解(精听里看过)缓存里有,就把第一个重点表达画出来。
-  const detail = state.listenExplain?.[`${piece.id}:${current}`];
-  const expr = detail?.expressions?.[0]?.text || "";
+  // 重点词:这句的重点短语(讲解里的重点表达优先,没看过讲解就用 AI 挑
+  // 的画线短语),再没有就标这句里最长的词,卡片上总有一个词亮着。
+  const expr = getPhrases(piece.id, current)?.[0]?.text || longestWord(line.text, langName);
   const count = prog.lineListens?.[current] || 0;
   const recKey = `${piece.id}:${current}`;
-  const rec = ui.recordings[recKey];
   const recording = ui.recording?.key === recKey;
   const listened = Object.values(prog.lineListens || {}).reduce((n, c) => n + (c || 0), 0);
   const recorded = Object.keys(ui.recordings || {}).filter((k) => k.startsWith(`${piece.id}:`)).length;
   const favCount = Object.keys(state.listenFavs || {}).filter((k) => k.startsWith(`${piece.id}:`)).length;
-  const others = targets.filter((i) => i !== current);
+  const others = segIdx.filter((i) => i !== current);
   return `<article class="card shadow-card-now">
     <div class="shadow-card-head"><span class="shadow-count">已听 ${count} 次</span></div>
-    <p class="shadow-text">${linkify(line.text, langName, { sentence: line.text, zh: line.zh || "", highlight: expr })}</p>
+    <p class="shadow-text" data-i="${current}">${linkify(line.text, langName, { sentence: line.text, zh: line.zh || "", highlight: expr })}</p>
     ${line.zh ? `<p class="muted shadow-zh">${esc(line.zh)}</p>` : ""}
     <div class="bar shadow-controls">
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop" aria-label="循环本句">循环</button>
       <button type="button" class="secondary" data-act="shadow-start" data-text="${esc(line.text)}" data-lang="${langName}" data-piece="${esc(piece.id)}" data-line="${current}">▶ 播放</button>
       <button type="button" class="shadow-mic${recording ? " recording" : ""}" data-act="record-toggle" data-id="${esc(piece.id)}" data-line="${current}" aria-label="录音">${recording ? "■ 停止" : "🎙"}</button>
-      ${rec ? `<button type="button" class="secondary" data-act="record-play" data-id="${esc(piece.id)}" data-line="${current}" aria-label="听我的录音">👂 听录音</button>` : ""}
+      <button type="button" class="secondary" data-act="record-play" data-id="${esc(piece.id)}" data-line="${current}" aria-label="听我的录音">👂 听录音</button>
       <button type="button" class="secondary" data-act="listen-rate" aria-label="倍速">${ui.rate || 1}×</button>
       <button type="button" class="${ui.hideZh ? "secondary" : "primary"}" data-act="listen-sub" aria-label="字幕开关">字幕</button>
     </div>
