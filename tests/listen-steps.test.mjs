@@ -5,61 +5,157 @@ import { lessonDone } from "../js/progress.js";
 import { render } from "../js/views.js";
 import { exportData, importData, state } from "../js/store.js";
 
-// 预习生词 step was deleted (2026-12-06): it provided no vocabulary, so
-// the imported-material listening flow is now 3 steps for both English and
-// Korean — 0 盲听大意, 1 双语精听, 2 影子跟读. The diary flow (6 steps)
-// is untouched.
-const route = (hash, step) => ({
-  parts: hash.replace(/^#\/?/, "").split("/").filter(Boolean),
-  query: new URLSearchParams(step === undefined ? "" : `step=${step}`),
-});
+// 听点点式听力(2026-12-06):转录 / 练习 / 复述三页签,练习是每段四步
+// (0 预习生词 1 盲听大意 2 双语精听 3 影子跟读)。旧链接
+// #/listen/:id/:step 会跳进练习页,旧步数 +1。日记流程(6 步)不动。
+const route = (hash) => {
+  const [path, query] = hash.replace(/^#\/?/, "").split("?");
+  return { parts: path.split("/").filter(Boolean), query: new URLSearchParams(query || "") };
+};
 const lessonId = catalog.lessons[0].id;
 
-test("listen flow has 3 steps and no 预习生词", () => {
+test("listen page has transcript / practice / retell tabs", () => {
   const before = exportData();
   try {
     state.lessons[lessonId] = { steps: [], replays: 0 };
-    for (const step of [0, 1, 2]) {
-      const html = render(route(`#/listen/${lessonId}/${step}`, step));
-      assert.doesNotMatch(html, /预习生词/);
-      assert.doesNotMatch(html, /预习完成/);
-      assert.match(html, /01 · 盲听大意/);
-      assert.match(html, /02 · 双语精听/);
-      assert.match(html, /03 · 影子跟读/);
-      assert.doesNotMatch(html, /04 ·/);
-      assert.match(html, /三步都点完成才算这段结束/);
-      assert.match(html, /0 \/ 3/);
-    }
-    // Step buttons follow the diary: steps 0-1 say 下一步 and sit at the
-    // bottom-right; step 2 is the lesson finish, so it keeps 跟读完成.
-    // The player tools sit behind 更多 on steps 0-1, like diary step 2.
-    const step0 = render(route(`#/listen/${lessonId}/0`, 0));
-    assert.match(step0, /下一步/);
-    assert.match(step0, /listen-next/);
-    assert.match(step0, /更多/);
-    assert.doesNotMatch(step0, /编辑字幕/);
-    assert.match(step0, /正在听第 1 句，共/);
-    const step1 = render(route(`#/listen/${lessonId}/1`, 1));
-    assert.match(step1, /下一步/);
-    assert.match(step1, /listen-next/);
-    assert.match(step1, /更多/);
-    assert.doesNotMatch(step1, /编辑字幕/);
-    assert.doesNotMatch(step1, /逐句听完了/);
-    const step2 = render(route(`#/listen/${lessonId}/2`, 2));
-    assert.match(step2, /跟读完成/);
-    assert.match(step2, /listen-next/);
-    // An old step-3 URL clamps to the last step instead of breaking.
-    assert.match(render(route(`#/listen/${lessonId}/3`, 3)), /跟读完成/);
+    const html = render(route(`#/listen/${lessonId}/transcript`));
+    // Three tabs, transcript active.
+    assert.match(html, /转录/);
+    assert.match(html, /练习/);
+    assert.match(html, /复述/);
+    assert.match(html, /#\/listen\/[^/]+\/transcript/);
+    assert.match(html, /#\/listen\/[^/]+\/practice\?seg=0&step=0/);
+    assert.match(html, /#\/listen\/[^/]+\/retell/);
+    // Segment chips + per-sentence toolbar + bottom player bar.
+    assert.match(html, /分段 1/);
+    assert.match(html, /重新分段/);
+    assert.match(html, /复制/);
+    assert.match(html, /编辑句子/);
+    assert.match(html, /AI 讲解/);
+    assert.match(html, /收藏/);
+    assert.match(html, /上一句/);
+    assert.match(html, /下一句/);
+    assert.match(html, /倍速/);
+    assert.match(html, /字幕/);
+    assert.match(html, /回到当前句/);
+    // Four-step progress, not three.
+    assert.match(html, /练习进度 0\/4 步/);
+    assert.doesNotMatch(html, /三步都点完成/);
+    assert.doesNotMatch(html, /0 \/ 3/);
   } finally {
     importData(before);
   }
 });
 
-test("stored lesson steps migrate from 4-step to 3-step numbering", () => {
+test("practice tab has four steps per segment with #N indicator", () => {
   const before = exportData();
   try {
+    state.lessons[lessonId] = { steps: [], replays: 0 };
+    // Step 0 预习: no cached words yet, so the AI-picking state shows.
+    const step0 = render(route(`#/listen/${lessonId}/practice?seg=0&step=0`));
+    assert.match(step0, /#1/);
+    assert.match(step0, /预习生词/);
+    assert.match(step0, /盲听大意/);
+    assert.match(step0, /双语精听/);
+    assert.match(step0, /影子跟读/);
+    assert.match(step0, /小源正在从这段里挑值得学的词/);
+    assert.match(step0, /practice-next/);
+    // Step 1 盲听: slim controls, tools behind 更多, 听不懂 button.
+    const step1 = render(route(`#/listen/${lessonId}/practice?seg=0&step=1`));
+    assert.match(step1, /下一步/);
+    assert.match(step1, /更多/);
+    assert.doesNotMatch(step1, /编辑字幕/);
+    assert.match(step1, /正在听第 1 句，共/);
+    assert.match(step1, /听不懂/);
+    // Step 2 精听: tapping a sentence opens the detail sheet, so the rows
+    // carry sentence-detail instead of the old 讲解 button.
+    const step2 = render(route(`#/listen/${lessonId}/practice?seg=0&step=2`));
+    assert.match(step2, /点一句打开详细讲解/);
+    assert.match(step2, /sentence-detail/);
+    assert.doesNotMatch(step2, /data-act="explain"/);
+    // Step 3 跟读: key lines with 跟读 + recording + 已听次数; last segment
+    // goes to retell next.
+    const step3 = render(route(`#/listen/${lessonId}/practice?seg=0&step=3`));
+    assert.match(step3, /跟读/);
+    assert.match(step3, /录下来/);
+    assert.match(step3, /已听 0 次/);
+    assert.match(step3, /去复述/);
+  } finally {
+    importData(before);
+  }
+});
+
+test("legacy #/listen/:id/:step URLs redirect into the practice tab", () => {
+  const before = exportData();
+  try {
+    state.lessons[lessonId] = { steps: [], replays: 0 };
+    // Old 0 盲听 -> new step 1; old 1 精听 -> new step 2; old 2 跟读 -> new step 3.
+    assert.match(render(route(`#/listen/${lessonId}/0`)), /盲听大意/);
+    assert.match(render(route(`#/listen/${lessonId}/0`)), /正在听第 1 句，共/);
+    assert.match(render(route(`#/listen/${lessonId}/1`)), /双语精听/);
+    assert.match(render(route(`#/listen/${lessonId}/2`)), /影子跟读/);
+    // An old step-3 URL clamps to the last step instead of breaking.
+    assert.match(render(route(`#/listen/${lessonId}/3`)), /影子跟读/);
+    assert.match(render(route(`#/listen/${lessonId}/3`)), /去复述/);
+  } finally {
+    importData(before);
+  }
+});
+
+test("retell tab has voice + chat modes and the opening prompt", () => {
+  const before = exportData();
+  try {
+    state.lessons[lessonId] = { steps: [], replays: 0 };
+    const html = render(route(`#/listen/${lessonId}/retell`));
+    assert.match(html, /语音对话/);
+    assert.match(html, /聊天模式/);
+    assert.match(html, /先说一件你还记得的/);
+    assert.match(html, /retell-orb/);
+    assert.match(html, /正在复述第 1 段/);
+  } finally {
+    importData(before);
+  }
+});
+
+test("stored lesson steps migrate from 3-step to 4-step numbering", () => {
+  const before = exportData();
+  try {
+    // Current live state: the 3-step migration already ran, the 4-step one
+    // has not. Old steps shift up by one (0 盲听 -> 1, 1 精听 -> 2,
+    // 2 跟读 -> 3); a lesson finished under the old flow keeps its done
+    // status — the new 预习 step is credited for it, so finished lessons
+    // do not drop back to 3/4. The preview cards stay openable any time.
+    const incoming = JSON.parse(before);
+    incoming.listenStepsV3 = true;
+    delete incoming.listenFlowV1;
+    incoming.lessons = {
+      "old-blind-only": { steps: [0], replays: 0 },
+      "old-complete": { steps: [0, 1, 2], replays: 0 },
+      "old-shadow-only": { steps: [2], replays: 0 },
+    };
+    importData(JSON.stringify(incoming));
+    assert.deepEqual(state.lessons["old-blind-only"].steps, [1]);
+    assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2, 3]);
+    assert.deepEqual(state.lessons["old-shadow-only"].steps, [3]);
+    // A lesson finished under the old flow stays done under the new one.
+    assert.equal(lessonDone(state.lessons["old-complete"]), true);
+    assert.equal(lessonDone({ steps: [0, 1, 2, 3] }), true);
+    // Idempotent: importing the migrated state again must not shift again.
+    importData(exportData());
+    assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2, 3]);
+  } finally {
+    importData(before);
+  }
+});
+
+test("ancient stored steps run both migrations in order", () => {
+  const before = exportData();
+  try {
+    // State predating both migrations: first the old 4->3 shift (old 预习
+    // dropped, 1->0, 2->1, 3->2), then the 3->4 shift (+1).
     const incoming = JSON.parse(before);
     delete incoming.listenStepsV3;
+    delete incoming.listenFlowV1;
     incoming.lessons = {
       "old-preview-only": { steps: [0], replays: 0 },
       "old-blind-bilingual": { steps: [0, 1, 2], replays: 0 },
@@ -67,17 +163,12 @@ test("stored lesson steps migrate from 4-step to 3-step numbering", () => {
       "old-shadow-only": { steps: [3], replays: 0 },
     };
     importData(JSON.stringify(incoming));
-    // Old step 0 (预习) is dropped; 1->0, 2->1, 3->2.
     assert.deepEqual(state.lessons["old-preview-only"].steps, []);
-    assert.deepEqual(state.lessons["old-blind-bilingual"].steps, [0, 1]);
-    assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2]);
-    assert.deepEqual(state.lessons["old-shadow-only"].steps, [2]);
-    assert.equal(lessonDone(state.lessons["old-complete"]), true);
-    assert.equal(lessonDone(state.lessons["old-blind-bilingual"]), false);
-    // Idempotent: importing the migrated state again must not shift again.
+    assert.deepEqual(state.lessons["old-blind-bilingual"].steps, [1, 2]);
+    assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2, 3]);
+    assert.deepEqual(state.lessons["old-shadow-only"].steps, [3]);
     importData(exportData());
-    assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2]);
-    assert.deepEqual(state.lessons["old-blind-bilingual"].steps, [0, 1]);
+    assert.deepEqual(state.lessons["old-complete"].steps, [0, 1, 2, 3]);
   } finally {
     importData(before);
   }
