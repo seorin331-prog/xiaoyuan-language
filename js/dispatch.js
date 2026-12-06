@@ -10,14 +10,15 @@ import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
-import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
+import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openListenSentence, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
+import { denialText, ensureMic, recognizeSpeech, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
 import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, pickReviewPool, planDay, reviewQuizKind } from "./study-plan.js";
+import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
-import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
+import { dayKey, download, esc, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
 
 let render = () => {};
 let shadowMode = "lag";
@@ -170,7 +171,33 @@ async function run(act, el) {
   if (act === "fill-zh") return fillMissingZh(el.dataset.id);
   if (act === "export-srt") return exportLines("srt");
   if (act === "export-txt") return exportLines("txt");
-  if (act === "ls-done") return finishLs(el.dataset.id, Number(el.dataset.step));
+  if (act === "practice-done") return practiceDone(el);
+  if (act === "play-seg") return playSegment();
+  if (act === "copy-line") return copyLine(el);
+  if (act === "edit-line") return editLine(el);
+  if (act === "fav-line") return toggleFavLine(el);
+  if (act === "resegment-listen") return resegmentListenAction(el);
+  if (act === "listen-progress") return openProgressSheet(el);
+  if (act === "listen-jump-seg") return jumpSegment(el);
+  if (act === "listen-play") return playIndex(ui.index ?? 0);
+  if (act === "listen-prev") return playIndex(Math.max(0, (ui.index ?? 0) - 1));
+  if (act === "listen-next-line") { const piece = currentPiece(); const total = (state.edits[piece?.id] || piece?.lines || []).length; return playIndex(Math.min(Math.max(total - 1, 0), (ui.index ?? 0) + 1)); }
+  if (act === "listen-rate") return cycleRate(el);
+  if (act === "listen-sub") { ui.hideZh = !ui.hideZh; return render(); }
+  if (act === "listen-loop") { ui.loop = !ui.loop; return render(); }
+  if (act === "listen-back") return scrollToCurrentLine();
+  if (act === "listen-seg-btn") return openProgressSheet(el);
+  if (act === "listen-missed") return markMissed(el);
+  if (act === "preview-prev") { ui.previewIdx = Math.max(0, ui.previewIdx - 1); return render(); }
+  if (act === "preview-next") { ui.previewIdx = ui.previewIdx + 1; return render(); }
+  if (act === "sentence-detail") return openSentenceDetail(el);
+  if (act === "sentence-ask") return askSentenceQuestion(el);
+  if (act === "sentence-ask-custom") return askSentenceCustom(el);
+  if (act === "retell-mode") return switchRetellMode(el);
+  if (act === "retell-talk") return retellTalk(el);
+  if (act === "retell-send") return retellSendChat(el);
+  if (act === "record-toggle") return toggleRecording(el);
+  if (act === "record-play") return playRecording(el);
   if (act === "save-import") return saveImport();
   if (act === "fetch-article") return fetchArticle();
   if (act === "article-listen") return createArticleImport(true);
@@ -284,6 +311,13 @@ export function onChange(el) {
   if (el.dataset.act === "voice") { state.settings.voices[el.dataset.lang] = { ...(state.settings.voices[el.dataset.lang] || {}), id: el.value }; save(); return; }
   if (el.dataset.act === "sleep") { state.playlists[0].sleepMin = Number(el.value); save(); return; }
   if (el.dataset.act === "edit-src" || el.dataset.act === "edit-zh") return editField(el);
+  if (el.dataset.act === "listen-note") {
+    const key = lineKey(el.dataset.id, Number(el.dataset.line));
+    if (el.value.trim()) state.listenNotes[key] = el.value;
+    else delete state.listenNotes[key];
+    save();
+    return;
+  }
   if (el.id === "word-search") return filterWords(el.value);
   if (el.id === "progress-file" && el.files?.[0]) return el.files[0].text().then((text) => { importData(text); toast("进度已导入"); render(); }).catch((error) => toast(error.message));
 }
@@ -401,6 +435,7 @@ function finishDay(day) {
 
 async function startShadow(el) {
   const lang = el.dataset.lang || state.activeLang;
+  if (el.dataset.piece && el.dataset.line != null) countListen(el.dataset.piece, Number(el.dataset.line));
   const box = document.getElementById("shadow-box");
   if (!state.settings.shadowIntroSeen) {
     state.settings.shadowIntroSeen = true;
@@ -836,6 +871,7 @@ async function playIndex(index) {
   if (pauseBtn) pauseBtn.textContent = "暂停";
   ui.index = index;
   highlight(index);
+  if (piece?.id) countListen(piece.id, index);
   const line = piece.lines[index];
   if (piece.mediaKey) {
     const imported = await ensureImportedMedia(piece);
@@ -877,21 +913,29 @@ async function playIndex(index) {
 function highlight(index) {
   ui.index = index;
   const lines = document.querySelectorAll(".line");
-  lines.forEach((line, lineIndex) => line.classList.toggle("on", lineIndex === index));
+  // data-i 是整段里的行号:练习只画一段时,行在 DOM 里的位置和行号不一样。
+  lines.forEach((line) => line.classList.toggle("on", Number(line.dataset.i) === index));
+  document.querySelectorAll(".transcript-line").forEach((row) => row.classList.toggle("on", Number(row.dataset.line) === index));
   // The total comes from the piece, not the DOM: in diary blind listening
   // no line rows are rendered, so the DOM count would be 0.
   const piece = currentPiece();
   const total = piece?.lines?.length || lines.length;
+  // 练习页只播一段:进度按段里算(第 X 句,共 Y 句),日记和转录页还是整段。
+  const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  const onPractice = parts[0] === "listen" && parts[2] === "practice";
+  const base = onPractice ? (ui.segBase || 0) : 0;
+  const shownTotal = onPractice && ui.segTotal ? ui.segTotal : total;
+  const shown = Math.max(1, Math.min(index - base + 1, shownTotal || 1));
   const bar = document.getElementById("player-progress");
-  if (bar && document.activeElement !== bar && total) bar.value = String(Math.round(((index + 1) / total) * 100));
+  if (bar && document.activeElement !== bar && shownTotal) bar.value = String(Math.round((shown / shownTotal) * 100));
   const status = document.getElementById("player-status");
   if (status && !playbackPaused()) {
     status.textContent = ui.missedLine === index && Number(ui.rate) === 0.75
-      ? `正在 0.75× 慢速重播第 ${index + 1} 句`
-      : (total ? `第 ${index + 1} / ${total} 句` : "");
+      ? `正在 0.75× 慢速重播第 ${shown} 句`
+      : (shownTotal ? `第 ${shown} / ${shownTotal} 句` : "");
   }
   const listenProgress = document.getElementById("listen-progress");
-  if (listenProgress && total) listenProgress.textContent = `正在听第 ${index + 1} 句，共 ${total} 句`;
+  if (listenProgress && shownTotal) listenProgress.textContent = `正在听第 ${shown} 句，共 ${shownTotal} 句`;
   if (piece && state.lessons[piece.id]) {
     state.lessons[piece.id].resume = index;
     save();
@@ -996,25 +1040,361 @@ function exportLines(kind) {
   download(`${piece.title}.${kind}`, kind === "srt" ? toSrt(lines) : toTxt(lines));
 }
 
-function finishLs(id, step) {
+// 练习里点「下一步」:记下这一步,去下一步 / 下一段 / 复述。
+// 整段四步都练完才打卡(旧的三步是整段三步都完成才打卡)。
+function practiceDone(el) {
+  const id = el.dataset.id;
+  const seg = Number(el.dataset.seg) || 0;
+  const step = Number(el.dataset.step) || 0;
+  const piece = loadPiece(id);
   const prog = lessonProgress(id);
-  markStep(prog.steps, step);
+  const lines = state.edits[id] || piece?.lines || [];
+  const segments = getSegments(id, lines);
+  const next = nextPracticeStep(prog, seg, step, segments.length);
   ui.mood = "cheer";
   ui.cheer = { mood: "cheer", text: "这一步完成了。小源在给你加油。" };
   popSticker("完成一步");
-  const piece = loadPiece(id);
-  if (piece && [0, 1, 2].every((item) => prog.steps.includes(item))) {
+  save();
+  if (next.done) {
     prog.completedAt = new Date().toISOString();
     checkIn(`lesson-${id}`);
-    scheduleBare({ id, title: piece.title, lang: piece.lang || "en" });
+    scheduleBare({ id, title: piece?.title || "", lang: piece?.lang || "en" });
     ui.mood = "celebrate";
-    ui.cheer = { mood: "celebrate", text: "三步都完成了。小源在庆祝。" };
+    ui.cheer = { mood: "celebrate", text: "四步都完成了。小源在庆祝。" };
     popSticker("打卡");
-    toast("三步都完成了。明天可以无字幕再听一遍。");
+    toast("这一段的四步都练完了，去复述试试吧。");
+    location.hash = `#/listen/${id}/retell`;
+    return;
+  }
+  location.hash = `#/listen/${id}/practice?seg=${next.seg}&step=${next.step}`;
+}
+
+// 只播当前这一段(练习页的播放按钮)。录音材料按时间戳播,没录音的
+// 材料用朗读逐句播,播到哪句就高亮哪句。
+async function playSegment() {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = state.edits[piece.id] || piece.lines || [];
+  const segments = getSegments(piece.id, lines);
+  const group = segments[ui.listenSeg || 0] || [];
+  if (!group.length) return;
+  const base = group[0];
+  const segLines = group.map((i) => lines[i]).filter(Boolean);
+  const start = Number(lines[base]?.start ?? 0);
+  const end = Number(lines[group.at(-1)]?.end ?? 0);
+  const playMedia = async (media) => {
+    media.preservesPitch = true;
+    media.playbackRate = ui.rate;
+    media.currentTime = start;
+    media.ontimeupdate = () => {
+      const idx = lines.findIndex((line, li) => {
+        const s = Number(line.start ?? 0);
+        const e = Number(line.end ?? lines[li + 1]?.start ?? Infinity);
+        return media.currentTime >= s && media.currentTime < e;
+      });
+      if (idx >= 0) highlight(idx);
+      if (end && media.currentTime >= end) {
+        if (ui.loop) media.currentTime = start;
+        else media.pause();
+      }
+    };
+    highlight(base);
+    await media.play();
+  };
+  if (piece.mediaKey) {
+    const media = await ensureImportedMedia(piece);
+    if (!media) return toast("这段音频还没从这台设备读出来。");
+    return playMedia(media);
+  }
+  const media = document.getElementById("media");
+  if (media?.src && lines[base]?.start != null) return playMedia(media);
+  await speakSequence(segLines.map((line) => line.text), piece.lang, ui.rate, (local) => highlight(base + local));
+}
+
+async function copyLine(el) {
+  const text = el.dataset.text || "";
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("已复制这句");
+  } catch {
+    const box = document.createElement("textarea");
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    try {
+      document.execCommand("copy");
+      toast("已复制这句");
+    } catch {
+      toast("复制不了，长按这句自己选一下。");
+    }
+    box.remove();
+  }
+}
+
+function editLine(el) {
+  const index = Number(el.dataset.line);
+  ui.editing = true;
+  ui.editLine = index;
+  render();
+  setTimeout(() => document.getElementById(`edit-row-${index}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+}
+
+function toggleFavLine(el) {
+  const id = el.dataset.id;
+  const line = Number(el.dataset.line);
+  const key = lineKey(id, line);
+  if (state.listenFavs[key]) {
+    delete state.listenFavs[key];
+    toast("已取消收藏这句");
+  } else {
+    state.listenFavs[key] = { at: Date.now() };
+    toast("已收藏这句，可以在精听的详情里找到它。");
   }
   save();
-  if (step < 2) location.hash = `#/listen/${id}/${step + 1}`;
+  if (ui.sentenceSheet) openListenSentence(loadPiece(id), ui.sentenceSheet.lineIdx);
   else render();
+}
+
+async function resegmentListenAction(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const id = el.dataset.id || piece.id;
+  const lines = state.edits[id] || piece.lines || [];
+  toast("正在重新分段……");
+  try {
+    await resegmentListen(id, lines, piece.lang || "en");
+    ui.listenSeg = 0;
+    closeSheet();
+    toast("分好了，去练第一段吧。");
+    render();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function openProgressSheet(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = state.edits[piece.id] || piece.lines || [];
+  const segments = getSegments(piece.id, lines);
+  const prog = lessonProgress(piece.id);
+  const rows = segments.map((group, i) => {
+    const done = segStepsOf(prog, i);
+    const dots = [0, 1, 2, 3].map((s) => `<span class="dot${done.has(s) ? " on" : ""}"></span>`).join("");
+    return `<button type="button" class="progress-row" data-act="listen-jump-seg" data-id="${esc(piece.id)}" data-seg="${i}">
+      <span class="progress-seg">第 ${i + 1} 段</span>
+      <span class="progress-dots" aria-label="已完成 ${done.size}/4 步">${dots}</span>
+      <span class="progress-count">${done.size}/4</span>
+      ${i === ui.listenSeg ? `<span class="pill">当前</span>` : ""}
+    </button>`;
+  }).join("");
+  openSheet(`<header class="sheet-head sheet-head-row"><h2>练习进度</h2><button type="button" class="secondary" data-act="resegment-listen" data-id="${esc(piece.id)}">重新分段</button></header>
+  <div class="progress-rows">${rows}</div>
+  <p class="muted">点一行跳去练那一段。重新分段会让小源按意思再切一次，之前按段记的进度会清空，整段的总进度还在。</p>`);
+}
+
+function jumpSegment(el) {
+  closeSheet();
+  location.hash = `#/listen/${el.dataset.id}/practice?seg=${el.dataset.seg}&step=0`;
+}
+
+function cycleRate(el) {
+  const rates = [1, 1.25, 1.5, 0.75];
+  const next = rates[(rates.indexOf(Number(ui.rate) || 1) + 1) % rates.length];
+  ui.rate = next;
+  setRate(next);
+  render();
+}
+
+function scrollToCurrentLine() {
+  const row = document.getElementById(`line-${ui.index ?? 0}`);
+  if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+  else toast("还没有播到哪句，先点一句播起来。");
+}
+
+// 盲听里哪句没听懂:露出来、标上,精听和转录页都会提醒。
+function markMissed(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const index = ui.index ?? 0;
+  state.listenMissed[lineKey(piece.id, index)] = { at: Date.now() };
+  ui.blindReveal = index;
+  save();
+  render();
+  toast("这句已经标成没听懂，精听时重点看它。");
+}
+
+// 精听详情底页:先把本地能讲的(缓存的 AI 讲解)露出来,后台再让小源
+// 补齐,补好了如果底页还开着这句就重画一次。
+async function openSentenceDetail(el) {
+  const piece = currentPiece();
+  const lineIdx = Number(el.dataset.i);
+  if (!piece || Number.isNaN(lineIdx)) return;
+  ui.sentenceSheet = { pieceId: piece.id, lineIdx };
+  openListenSentence(piece, lineIdx);
+  const changed = await ensureSentenceDetail(piece.id, lineIdx, (state.edits[piece.id] || piece.lines || [])[lineIdx], piece.lang || "en");
+  if (changed && ui.sentenceSheet?.pieceId === piece.id && ui.sentenceSheet?.lineIdx === lineIdx) {
+    openListenSentence(piece, lineIdx);
+  }
+}
+
+async function askSentenceQuestion(el) {
+  const piece = currentPiece();
+  const sheet = ui.sentenceSheet;
+  if (!piece || !sheet) return;
+  const line = (state.edits[piece.id] || piece.lines || [])[sheet.lineIdx];
+  const question = el.dataset.q || "";
+  const key = lineKey(piece.id, sheet.lineIdx);
+  const detail = state.listenExplain[key];
+  if (!detail || detail.qa?.[question]) return;
+  detail.qa ||= {};
+  el.disabled = true;
+  el.textContent = "小源正在想…";
+  try {
+    const answer = await askAI(sentenceAskPrompt(piece.lang || "en", line, question), 400);
+    detail.qa[question] = answer.trim();
+    save();
+  } catch (error) {
+    toast(error.message);
+  }
+  openListenSentence(piece, sheet.lineIdx);
+}
+
+async function askSentenceCustom(el) {
+  const piece = currentPiece();
+  const sheet = ui.sentenceSheet;
+  if (!piece || !sheet) return;
+  const input = document.getElementById("sentence-ask-input");
+  const question = (input?.value || "").trim();
+  if (!question) return toast("先打一个问题。");
+  el.dataset.q = question;
+  return askSentenceQuestion(el);
+}
+
+// ---- 复述 ----
+function retellSegmentText(piece) {
+  const lines = state.edits[piece.id] || piece.lines || [];
+  const segments = getSegments(piece.id, lines);
+  const seg = ui.listenSeg || 0;
+  return (segments[seg] || []).map((i) => lines[i]?.text || "").join(" ");
+}
+
+function saveRetell(piece) {
+  state.listenRetell[piece.id] = { mode: ui.retell.mode, messages: ui.retell.messages.slice(-30), at: Date.now() };
+  save();
+}
+
+async function retellSend(piece, text, { speakReply = false } = {}) {
+  const lang = piece.lang === "ko" ? "ko" : "en";
+  ui.retell.messages.push({ role: "user", text });
+  ui.retell.busy = true;
+  saveRetell(piece);
+  render();
+  try {
+    const answer = await askAI(retellPrompt(lang, retellSegmentText(piece), ui.retell.messages), 500);
+    const [main, zh] = String(answer || "").split(/中文：/);
+    const reply = `${(main || "").trim()}${zh ? `\n中文：${zh.trim()}` : ""}`.trim() || "你说得很好，继续说，我在听。";
+    ui.retell.messages.push({ role: "ai", text: reply });
+    saveRetell(piece);
+    if (speakReply) speak((main || "").trim() || reply, lang, 1);
+  } catch (error) {
+    ui.retell.messages.push({ role: "ai", text: "刚才没接上，你再说一遍，我在听。" });
+    saveRetell(piece);
+    toast(error.message);
+  } finally {
+    ui.retell.busy = false;
+    render();
+  }
+}
+
+function switchRetellMode(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  ui.retell.mode = el.dataset.mode === "chat" ? "chat" : "voice";
+  saveRetell(piece);
+  render();
+}
+
+async function retellTalk(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lang = piece.lang === "ko" ? "ko" : "en";
+  if (typeof window !== "undefined" && !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    toast("这个浏览器没有语音识别，已帮你切到聊天模式，在下面打字说也一样。");
+    ui.retell.mode = "chat";
+    saveRetell(piece);
+    return render();
+  }
+  if (ui.retell.listening) return;
+  ui.retell.listening = true;
+  render();
+  try {
+    const text = await recognizeSpeech(lang, 15000);
+    if (!text?.trim()) {
+      toast("没听清，再说一次吧。");
+      return;
+    }
+    await retellSend(piece, text.trim(), { speakReply: true });
+  } catch (error) {
+    toast(error.message || "没听清，再说一次吧。");
+  } finally {
+    ui.retell.listening = false;
+    render();
+  }
+}
+
+async function retellSendChat(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const input = document.getElementById("retell-input");
+  const text = (input?.value || "").trim();
+  if (!text) return toast("先打一句你记得的，想不起来就打「不记得了」。");
+  if (input) input.value = "";
+  await retellSend(piece, text, { speakReply: false });
+}
+
+// ---- 跟读录音(只留在浏览器里,不上传) ----
+async function toggleRecording(el) {
+  const id = el.dataset.id;
+  const line = Number(el.dataset.line);
+  const key = `${id}:${line}`;
+  if (ui.recording?.key === key) {
+    const blob = await ui.recording.stop();
+    ui.recording = null;
+    if (blob?.size) {
+      if (ui.recordings[key]) URL.revokeObjectURL(ui.recordings[key]);
+      ui.recordings[key] = URL.createObjectURL(blob);
+      toast("录好了，点「听我的录音」回听一下。");
+    }
+    return render();
+  }
+  if (ui.recording) {
+    toast("先停掉正在录的那句。");
+    return;
+  }
+  try {
+    const session = await startRecording();
+    ui.recording = { key, stop: session.stop };
+    toast("正在录音，说完点「停止录音」。");
+    render();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function playRecording(el) {
+  const url = ui.recordings[`${el.dataset.id}:${el.dataset.line}`];
+  if (!url) return toast("这句还没有录音。");
+  const audio = new Audio(url);
+  audio.play().catch(() => toast("录音放不出来，再录一次试试。"));
+}
+
+function countListen(pieceId, index) {
+  const prog = state.lessons[pieceId];
+  if (!prog) return;
+  prog.lineListens ||= {};
+  prog.lineListens[index] = (prog.lineListens[index] || 0) + 1;
+  save();
 }
 
 // 文章库: paste an article URL, fetch its text through /api/article-text,
