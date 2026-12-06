@@ -21,6 +21,8 @@ export const ui = {
   wordFilter: "all",
   // Flip-card learn session: { bookId, lang, items, i, flipped, round, grades, done, total }
   learn: null,
+  // Open book-plan sheet on #/words/books: book id, or null when closed.
+  bookPlan: null,
   // Fetched article preview on #/articles: { provider, source, title, lang, url, text }
   articlePreview: null,
   // Test-first review session: { items, i, retry, done, total, correct, wrong }
