@@ -476,3 +476,98 @@ body {
 @media (min-width: 621px) {
   .book-sheet-bg { place-items: center; }
 }
+
+/* 听点点式听力:转录 / 练习 / 复述三页签。手机先行,桌面再放宽。
+   布局跟用户给的截图一致(页签、分段 chips、底部播放条、#N 进度、
+   词卡、跟读卡、复述圆圈),颜色还是本站的粉绿可爱风。 */
+.listen-page { max-width: 760px; margin: 0 auto; }
+.listen-tabs { position: sticky; top: 0; z-index: 6; display: flex; gap: 8px; margin: 16px 0; padding: 6px; background: var(--paper); border-radius: 999px; }
+.listen-tabs a { flex: 1; min-width: 0; text-align: center; text-decoration: none; color: #687168; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 10px 4px; font-size: 13px; font-weight: 600; }
+.listen-tabs a.active { background: var(--green); color: #fff; border-color: transparent; }
+.listen-side { margin-top: 16px; }
+
+/* 转录 */
+.seg-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
+.seg-chips::-webkit-scrollbar { display: none; }
+.seg-chip { flex: none; border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 8px 14px; font-size: 12px; color: #687168; text-decoration: none; min-height: 36px; }
+.seg-chip.current { background: var(--green2); border-color: var(--green); color: #355a43; font-weight: 700; }
+.seg-chip.done { color: var(--green); }
+.seg-chip.reseg { background: transparent; }
+.transcript-lines { display: grid; gap: 10px; margin: 12px 0 16px; }
+.transcript-line { background: var(--white); border: 1px solid #eeede7; border-radius: 14px; padding: 12px 14px; }
+.transcript-line.on { border-color: #73927a; background: #edf4eb; }
+.transcript-text { display: flex; gap: 10px; width: 100%; text-align: left; background: none; padding: 2px 0; }
+.line-no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--green2); color: #355a43; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.line-body { min-width: 0; display: grid; gap: 4px; }
+.line-text { font-size: 15px; line-height: 1.7; }
+.line-zh { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.listen-page.hide-zh .line-zh { display: none; }
+.sentence-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.sentence-tools button { background: #f7f6f1; border-radius: 999px; padding: 6px 10px; font-size: 12px; color: #687168; min-height: 32px; }
+.line-missed { margin: 8px 0 0; font-size: 12px; color: #7b5d23; }
+.edit-card { margin: 12px 0; }
+.listen-playerbar { position: sticky; bottom: 76px; z-index: 5; display: flex; gap: 4px; align-items: center; background: var(--white); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); padding: 6px; margin: 12px 0; }
+.listen-playerbar button { flex: 1 1 0; min-width: 0; min-height: 40px; border-radius: 999px; background: transparent; font-size: 12px; color: #687168; padding: 6px 2px; white-space: nowrap; }
+.listen-playerbar button.player-main { flex: 0 0 52px; background: var(--green); color: #fff; font-size: 16px; }
+.player-hint { text-align: center; }
+.linklike { background: none; color: #355a43; font-weight: 600; font-size: 12px; }
+@media (min-width: 621px) { .listen-playerbar { bottom: 12px; } }
+
+/* 练习 */
+.practice-head { display: flex; gap: 10px; align-items: stretch; margin: 14px 0; }
+.seg-no { flex: none; width: 52px; min-height: 52px; border-radius: 16px; background: var(--pink); color: #fff; font-size: 20px; font-weight: 700; font-family: "ZCOOL KuaiLe", sans-serif; }
+.practice-steps { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.practice-step { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 8px 2px; font-size: 11px; color: #687168; text-decoration: none; text-align: center; min-height: 52px; }
+.practice-step .step-no { width: 20px; height: 20px; border-radius: 50%; background: #f0efe9; display: grid; place-items: center; font-size: 11px; }
+.practice-step.current { background: var(--green2); border-color: var(--green); color: #355a43; font-weight: 700; }
+.practice-step.done .step-no { background: var(--green); color: #fff; }
+.practice-next { display: block; margin: 18px 0 8px auto; }
+.word-card { max-width: 560px; margin: 12px auto; text-align: center; padding: 24px 20px; }
+.word-card h3 { font-size: 30px; margin: 10px 0; }
+.word-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.word-example { background: #f7f6f1; border-radius: 12px; padding: 10px 12px; }
+.word-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; max-width: 560px; margin: 12px auto; }
+.word-nav button:disabled { opacity: .4; cursor: not-allowed; }
+.blind-actions { align-items: center; }
+.missed-badge { color: #7b5d23; font-size: 12px; margin: 4px 0 0; }
+.shadow-card { margin: 10px 0; }
+.shadow-controls { flex-wrap: wrap; }
+
+/* 复述 */
+.mode-picker { display: flex; gap: 8px; margin: 14px 0; }
+.mode-picker button { flex: 1; min-height: 44px; }
+.retell-orb-wrap { text-align: center; padding: 26px 12px; }
+.retell-orb { width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fcd9e0, var(--pink)); color: #fff; font-size: 44px; box-shadow: 0 12px 30px #f9a8b855; }
+.retell-orb.listening { animation: orb-pulse 1.6s ease-in-out infinite; }
+@keyframes orb-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@media (prefers-reduced-motion: reduce) { .retell-orb.listening { animation: none; } }
+.retell-prompt { color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 420px; margin: 14px auto 0; }
+.chat-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
+.chat-user, .chat-ai { max-width: 88%; padding: 10px 13px; border-radius: 13px; font-size: 13px; line-height: 1.7; white-space: pre-line; margin: 0; }
+.chat-user { background: #e5eee4; align-self: flex-end; margin-left: auto; }
+.chat-ai { background: var(--white); border: 1px solid var(--line); align-self: flex-start; }
+.retell-input-row input { flex: 1; min-width: 0; }
+
+/* 练习进度底页 */
+.sheet-head-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.progress-rows { display: grid; gap: 8px; margin: 12px 0; }
+.progress-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-height: 48px; }
+.progress-seg { font-weight: 700; font-size: 13px; }
+.progress-dots { display: flex; gap: 6px; flex: 1; }
+.progress-dots .dot { width: 10px; height: 10px; border-radius: 50%; background: #e8e7df; }
+.progress-dots .dot.on { background: var(--green); }
+.progress-count { font-size: 12px; color: var(--muted); }
+
+/* 精听详情底页 */
+.sentence-asks { flex-wrap: wrap; }
+.sentence-ask-custom input { flex: 1; min-width: 0; }
+#sheet textarea[data-act="listen-note"] { width: 100%; resize: vertical; }
+.fav-sentences { display: grid; gap: 8px; }
+.fav-sentence { text-align: left; background: #f7f6f1; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
+
+@media (min-width: 900px) {
+  .transcript-lines { gap: 12px; }
+  .practice-steps { gap: 8px; }
+  .practice-step { font-size: 12px; }
+  .retell-orb { width: 140px; height: 140px; }
+}
