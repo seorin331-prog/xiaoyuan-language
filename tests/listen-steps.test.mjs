@@ -126,13 +126,13 @@ test("legacy #/listen/:id/:step URLs redirect into the practice tab", () => {
   }
 });
 
-test("retell tab has voice + chat modes and the opening prompt", () => {
+test("retell tab is voice-only and has the opening prompt", () => {
   const before = exportData();
   try {
     state.lessons[lessonId] = { steps: [], replays: 0 };
     const html = render(route(`#/listen/${lessonId}/retell`));
-    assert.match(html, /语音对话/);
-    assert.match(html, /聊天模式/);
+    assert.doesNotMatch(html, /聊天模式/);
+    assert.doesNotMatch(html, /retell-mode/);
     assert.match(html, /先说一件你还记得的/);
     assert.match(html, /retell-orb/);
     assert.match(html, /正在复述第 1 段/);
