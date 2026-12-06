@@ -81,7 +81,14 @@ export async function dispatch(act, el, event) {
 }
 
 async function run(act, el) {
-  if (act === "close-sheet") return closeSheet();
+  if (act === "close-sheet") {
+    // 在我的收藏页关掉底页:如果刚才在底页里取消了收藏,这一页要重画,
+    // 不然那句还留在列表里。
+    const onFav = typeof location !== "undefined" && (location.hash || "").startsWith("#/favorites");
+    closeSheet();
+    if (onFav) return render();
+    return;
+  }
   if (act === "word") {
     // A tap on a word is also a tap on its sentence: play the sentence
     // so tapping anywhere on a line reads it aloud, and still open the word card.
@@ -245,6 +252,7 @@ async function run(act, el) {
     revealLine(el);
     return openSentenceDetail(el);
   }
+  if (act === "fav-open") return openFavorite(el);
   if (act === "phrase") return openPhrase({ phrase: el.dataset.phrase || "", meaning: el.dataset.meaning || "", note: el.dataset.note || "", lang: el.dataset.lang || "en", sentence: el.dataset.sentence || "", zh: el.dataset.zh || "" });
   if (act === "sentence-ask") return askSentenceQuestion(el);
   if (act === "sentence-ask-custom") return askSentenceCustom(el);
@@ -1465,7 +1473,7 @@ function toggleFavLine(el) {
     toast("已取消收藏这句");
   } else {
     state.listenFavs[key] = { at: Date.now() };
-    toast("已收藏这句，可以在精听的详情里找到它。");
+    toast("已收藏这句，可以在学习模块的「我的收藏」里找到它。");
   }
   save();
   if (ui.sentenceSheet) {
@@ -1583,6 +1591,20 @@ async function openSentenceDetail(el) {
   ui.sentenceSheet = { pieceId: piece.id, lineIdx };
   openListenSentence(piece, lineIdx);
   const changed = await ensureSentenceDetail(piece.id, lineIdx, (state.edits[piece.id] || piece.lines || [])[lineIdx], piece.lang || "en");
+  if (changed && ui.sentenceSheet?.pieceId === piece.id && ui.sentenceSheet?.lineIdx === lineIdx) {
+    openListenSentence(piece, lineIdx);
+  }
+}
+
+// 我的收藏页:点一句收藏打开它的讲解底页。跟 sentence-detail 一样,
+// 只是材料不从当前页取(收藏页本身不是一篇材料),而是按 id 去找。
+async function openFavorite(el) {
+  const piece = loadPiece(el.dataset.id || "");
+  const lineIdx = Number(el.dataset.line);
+  if (!piece || Number.isNaN(lineIdx) || !piece.lines?.[lineIdx]) return;
+  ui.sentenceSheet = { pieceId: piece.id, lineIdx };
+  openListenSentence(piece, lineIdx);
+  const changed = await ensureSentenceDetail(piece.id, lineIdx, piece.lines[lineIdx], piece.lang || "en");
   if (changed && ui.sentenceSheet?.pieceId === piece.id && ui.sentenceSheet?.lineIdx === lineIdx) {
     openListenSentence(piece, lineIdx);
   }
