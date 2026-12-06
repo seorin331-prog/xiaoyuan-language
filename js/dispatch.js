@@ -16,7 +16,7 @@ import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail,
 import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, pickReviewPool, planDay, reviewQuizKind } from "./study-plan.js";
 import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, retryTranslations, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
-import { storyPrompt } from "./story.js";
+import { storyPrompt, storyTranslatePrompt, storyGrammarPrompt, parseStoryGrammar } from "./story.js";
 import { highlightStory } from "./util.js";
 import { dayKey, download, esc, fmtTime, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
@@ -327,6 +327,8 @@ async function run(act, el) {
   if (act === "wordbook-retry") { resetWordbookLoad(el.dataset.id); return render(); }
   if (act === "generate-story") return generateStory();
   if (act === "read-story") return readStory();
+  if (act === "story-retry-zh") return fillStoryZh(ui.story);
+  if (act === "story-retry-grammar") return fillStoryGrammar(ui.story);
   if (act === "flip-vocab") { ui.flipped = !ui.flipped; return render(); }
   if (act === "vocab-move") {
     ui.vocabIndex = Math.max(0, ui.vocabIndex + Number(el.dataset.dir || 1));
@@ -350,7 +352,7 @@ async function generateStory() {
   const level = document.getElementById("storyLevel")?.value || (lang === "ko" ? "TOPIK 1" : "A1 入门");
   const words = (document.getElementById("storyWords")?.value || "").split(/[,，、\s]+/).map((word) => word.trim()).filter(Boolean);
   if (!words.length) return toast("先输入或从生词本带入想练习的词汇");
-  ui.story = { text: "", words, lang, type, level, status: "正在按所选等级生成原创文章…" };
+  ui.story = { text: "", words, lang, type, level, status: "正在按所选等级生成原创文章…", zh: "", zhState: "idle", grammar: [], grammarState: "idle" };
   render();
   try {
     ui.story.text = await askAI(storyPrompt(lang, type, level, words), 1100);
@@ -359,8 +361,46 @@ async function generateStory() {
     ui.story.status = missing.length
       ? `生成完成 · 已按 ${level} 控制难度，${matched.length} 个目标词已高亮，${missing.join("、")} 没出现。`
       : `生成完成 · 已按 ${level} 控制难度，${words.length} 个目标词已高亮。`;
+    // 翻译和语法在后台补:文章先出来,补好了再重画,不要等它们。
+    fillStoryZh(ui.story);
+    if (lang === "ko") fillStoryGrammar(ui.story);
   } catch (error) {
     ui.story.status = `生成失败：${error.message}`;
+  }
+  render();
+}
+
+// 整篇中文翻译(单独一块,放在文章下面):先占位,翻好了写进 ui.story 再重画。
+// story 是生成时的那个对象;用户又生成一篇就换对象了,旧的补完也不写。
+async function fillStoryZh(story) {
+  if (!story?.text || ui.story !== story) return;
+  story.zhState = "working";
+  render();
+  try {
+    const answer = await askAI(storyTranslatePrompt(story.lang, story.text), 900);
+    if (ui.story !== story) return;
+    story.zh = String(answer || "").trim();
+    story.zhState = story.zh ? "done" : "failed";
+  } catch {
+    if (ui.story !== story) return;
+    story.zhState = "failed";
+  }
+  render();
+}
+
+// 本文语法(只韩语):列出文中实际用到的语法点,每点 1–2 句讲解。
+async function fillStoryGrammar(story) {
+  if (!story?.text || story.lang !== "ko" || ui.story !== story) return;
+  story.grammarState = "working";
+  render();
+  try {
+    const answer = await askAI(storyGrammarPrompt(story.text), 700);
+    if (ui.story !== story) return;
+    story.grammar = parseStoryGrammar(answer);
+    story.grammarState = story.grammar.length ? "done" : "failed";
+  } catch {
+    if (ui.story !== story) return;
+    story.grammarState = "failed";
   }
   render();
 }
