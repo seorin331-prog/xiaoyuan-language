@@ -339,7 +339,7 @@ function diary(dayRaw, stepRaw) {
 }
 
 function diaryStep(day, step, prog) {
-  if (step === 0) return `<figure class="story-scene">${dayScene(day.day)}<figcaption>✦ 今天的场景 · ${esc(day.title)}</figcaption></figure><p class="story">${esc(day.story)}</p><button type="button" data-act="say" data-text="${esc(day.story)}" data-lang="ko">听小源读这一页</button><div class="bar"><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="0">这一步完成</button></div>`;
+  if (step === 0) return `<figure class="story-scene">${dayScene(day.day)}<figcaption>✦ 今天的场景 · ${esc(day.title)}</figcaption></figure><p class="story">${esc(day.story)}</p><div class="bar"><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="0">这一步完成</button></div>`;
   if (step === 1) {
     const index = Math.max(0, Math.min(ui.vocabIndex, day.words.length - 1));
     const word = day.words[index];
