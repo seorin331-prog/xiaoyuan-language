@@ -396,3 +396,9 @@ body {
 .grammar-detail .card { box-shadow: none; border: 1px solid #f3e6c8; }
 .grammar-detail #grammar-ai-out { margin: 10px 0; }
 .grammar-detail #grammar-ai-out h3 { font-size: 14px; margin: 12px 0 4px; }
+
+/* Home today-diary card: compact, no map strip (the map lives on #/diary). */
+.today-diary { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #fdf3e3; border: 2px dashed #f6c9d4; }
+.today-diary-copy h2 { font-size: 19px; margin: 8px 0 4px; }
+.today-diary-copy p { margin: 4px 0; color: #6d7b72; line-height: 1.6; }
+.today-diary .primary { flex: none; text-decoration: none; border-radius: 999px; }
