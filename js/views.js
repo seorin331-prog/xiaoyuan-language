@@ -26,6 +26,7 @@ export function render(route) {
   if (name === "words") return wordsHub(a);
   if (name === "study") return wordsHub("books");
   if (name === "modules") return study();
+  if (name === "favorites") return favorites();
   if (name === "learn") return learnPage(a);
   if (name === "story") return storyPage();
   if (name === "hangul") return hangul();
@@ -151,10 +152,60 @@ function takeCheer() {
 function study() {
   const ko = lang() === "ko";
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
+  const favCount = Object.keys(state.listenFavs || {}).filter((k) => state.listenFavs[k]).length;
+  const favStatus = favCount ? `已收藏 ${favCount} 句` : "还没有收藏";
   const items = ko
-    ? [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
-    : [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
+    ? [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
+    : [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
+}
+
+// 我的收藏:把所有地方收藏过的句子(精听、日记;韩语、英语)收在一页,
+// 按材料分组,点一句打开它的讲解底页。解不出来的收藏(材料或句子
+// 没了)直接跳过,不报错也不留空行。
+function favPiece(id) {
+  const found = pieceById(id) || state.imports.find((item) => item.id === id);
+  if (found) return { ...found, lang: found.lang || "en", lines: state.edits[id] || found.lines || [] };
+  const dayMatch = /^day-(\d+)$/.exec(id || "");
+  if (dayMatch) {
+    const day = catalog.diary[Number(dayMatch[1]) - 1];
+    if (day) return { id: `day-${day.day}`, title: `第 ${day.day} 天 · ${day.title}`, lang: "ko", lines: state.edits[`day-${day.day}`] || day.lines };
+  }
+  return null;
+}
+
+export function favoriteGroups() {
+  const favs = state.listenFavs || {};
+  const groups = new Map();
+  for (const [key, value] of Object.entries(favs)) {
+    if (!value) continue;
+    const sep = key.lastIndexOf(":");
+    if (sep < 0) continue;
+    const pieceId = key.slice(0, sep);
+    const lineIdx = Number(key.slice(sep + 1));
+    if (!Number.isInteger(lineIdx)) continue;
+    const piece = favPiece(pieceId);
+    if (!piece) continue;
+    const line = (state.edits[piece.id] || piece.lines || [])[lineIdx];
+    if (!line) continue;
+    if (!groups.has(piece.id)) groups.set(piece.id, { piece, items: [], latest: 0 });
+    const group = groups.get(piece.id);
+    group.items.push({ lineIdx, line });
+    group.latest = Math.max(group.latest, value.at || 0);
+  }
+  const list = [...groups.values()];
+  for (const group of list) group.items.sort((a, b) => a.lineIdx - b.lineIdx);
+  list.sort((a, b) => b.latest - a.latest);
+  return list;
+}
+
+function favorites() {
+  const groups = favoriteGroups();
+  const total = groups.reduce((n, group) => n + group.items.length, 0);
+  if (!groups.length) {
+    return page("学习模块", "我的收藏", `<p class="page-desc">精听和日记里点 ☆ 收藏的句子，都会出现在这里，韩语和英语放在一起。</p>${emptyState("face", "还没有收藏的句子，去精听或日记里点 ☆ 收藏吧。", "cheer")}`);
+  }
+  return page("学习模块", "我的收藏", `<p class="page-desc">一共收藏了 ${total} 句，点一句就能打开它的讲解底页，听一听、看一看。</p>${groups.map((group) => `<section class="card fav-group"><header class="fav-group-head"><b>${esc(group.piece.title)}</b><span class="pill">${group.piece.lang === "ko" ? "韩语" : "英语"}</span><span class="muted">${group.items.length} 句</span></header><div class="fav-sentences">${group.items.map(({ lineIdx, line }) => `<div class="fav-row"><button type="button" class="fav-sentence" data-act="fav-open" data-id="${esc(group.piece.id)}" data-line="${lineIdx}"><span class="fav-text">${esc(line.text || "")}</span>${line.zh ? `<span class="fav-zh">${esc(line.zh)}</span>` : ""}</button><button type="button" class="secondary fav-unfav" data-act="fav-line" data-id="${esc(group.piece.id)}" data-line="${lineIdx}" aria-label="取消收藏">★ 已收藏</button></div>`).join("")}</div></section>`).join("")}`);
 }
 
 function daysUntil(target, today) {
