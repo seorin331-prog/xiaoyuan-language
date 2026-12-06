@@ -320,6 +320,7 @@ function toJamo(str) {
 }
 
 const verbEnding = (text, jong = null) => ({ j: toJamo(text), jong });
+const DA_JAMO = toJamo("다"); // dictionary-form 다, for the 다+ending case (없다고 = 없다 + 고)
 const STORY_VERB_ENDINGS = [
   ...["다", "아요", "어요", "여요", "예요", "아", "어", "여",
     "았어요", "었어요", "했어요", "았", "었",
@@ -408,7 +409,20 @@ export function highlightStory(text, words) {
           for (const ending of STORY_VERB_ENDINGS) {
             if (coreJamo.length <= ending.j.length || !coreJamo.endsWith(ending.j)) continue;
             if (!verbEndingFits(ending, variant.text)) continue;
-            if (coreJamo.slice(0, -ending.j.length).endsWith(variant.jamo)) return true;
+            const rest = coreJamo.slice(0, -ending.j.length);
+            if (rest.endsWith(variant.jamo)) return true;
+            // Dictionary form + ending: 없다고 = 없다 + 고, 있다고 = 있다 + 고.
+            // Strip 다, then the stem may carry one more ending (ㄴ/는 in the
+            // present declarative: 간다고 = 가 + ㄴ + 다 + 고).
+            if (rest.endsWith(DA_JAMO)) {
+              const base = rest.slice(0, -DA_JAMO.length);
+              if (base.endsWith(variant.jamo)) return true;
+              for (const inner of STORY_VERB_ENDINGS) {
+                if (base.length <= inner.j.length || !base.endsWith(inner.j)) continue;
+                if (!verbEndingFits(inner, variant.text)) continue;
+                if (base.slice(0, -inner.j.length).endsWith(variant.jamo)) return true;
+              }
+            }
           }
           return false;
         });
