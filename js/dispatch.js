@@ -165,6 +165,7 @@ async function run(act, el) {
   }
   if (act === "loop") { ui.loop = !ui.loop; return render(); }
   if (act === "edit-toggle") { ui.editing = !ui.editing; return render(); }
+  if (act === "player-more") { ui.playerMore = !ui.playerMore; return render(); }
   if (act === "merge") return mergeLine(Number(el.dataset.i));
   if (act === "split") return splitLine(Number(el.dataset.i));
   if (act === "resegment") return resegment();
@@ -895,15 +896,20 @@ function highlight(index) {
   ui.index = index;
   const lines = document.querySelectorAll(".line");
   lines.forEach((line, lineIndex) => line.classList.toggle("on", lineIndex === index));
+  // The total comes from the piece, not the DOM: in diary blind listening
+  // no line rows are rendered, so the DOM count would be 0.
+  const piece = currentPiece();
+  const total = piece?.lines?.length || lines.length;
   const bar = document.getElementById("player-progress");
-  if (bar && document.activeElement !== bar && lines.length) bar.value = String(Math.round(((index + 1) / lines.length) * 100));
+  if (bar && document.activeElement !== bar && total) bar.value = String(Math.round(((index + 1) / total) * 100));
   const status = document.getElementById("player-status");
   if (status && !playbackPaused()) {
     status.textContent = ui.missedLine === index && Number(ui.rate) === 0.75
       ? `正在 0.75× 慢速重播第 ${index + 1} 句`
-      : (lines.length ? `第 ${index + 1} / ${lines.length} 句` : "");
+      : (total ? `第 ${index + 1} / ${total} 句` : "");
   }
-  const piece = currentPiece();
+  const listenProgress = document.getElementById("listen-progress");
+  if (listenProgress && total) listenProgress.textContent = `正在听第 ${index + 1} 句，共 ${total} 句`;
   if (piece && state.lessons[piece.id]) {
     state.lessons[piece.id].resume = index;
     save();
