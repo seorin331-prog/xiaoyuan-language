@@ -513,7 +513,7 @@ function finishDay(day) {
   const streak = streakFrom(dates, today);
   const week = weekCount(dates, today);
   ui.mood = "celebrate";
-  ui.cheer = { mood: "celebrate", text: day === 1 ? "第 1 天完成。出发前夜徽章在「我的」。" : `第 ${day} 天完成。连续学习 ${streak} 天，本周 ${week}/7。` };
+  ui.cheer = { mood: "celebrate", text: day === 1 ? "第 1 天完成。" : `第 ${day} 天完成。连续学习 ${streak} 天，本周 ${week}/7。` };
   popSticker(day === 1 ? "出发前夜" : "打卡");
   toast(`第 ${day} 天完成。连续学习 ${streak} 天，本周 ${week}/7。`);
   location.hash = "#/diary";
