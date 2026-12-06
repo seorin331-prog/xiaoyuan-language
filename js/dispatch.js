@@ -18,6 +18,7 @@ import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, 
 import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, retryTranslations, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
+import { highlightStory } from "./util.js";
 import { dayKey, download, esc, fmtTime, localExplain, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
 let render = () => {};
@@ -342,7 +343,11 @@ async function generateStory() {
   render();
   try {
     ui.story.text = await askAI(storyPrompt(lang, type, level, words), 1100);
-    ui.story.status = `生成完成 · 已按 ${level} 控制难度，${words.length} 个目标词已高亮。`;
+    const { matched } = highlightStory(ui.story.text, words);
+    const missing = words.filter((word) => !matched.includes(word));
+    ui.story.status = missing.length
+      ? `生成完成 · 已按 ${level} 控制难度，${matched.length} 个目标词已高亮，${missing.join("、")} 没出现。`
+      : `生成完成 · 已按 ${level} 控制难度，${words.length} 个目标词已高亮。`;
   } catch (error) {
     ui.story.status = `生成失败：${error.message}`;
   }
