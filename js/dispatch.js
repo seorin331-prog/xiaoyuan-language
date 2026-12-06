@@ -13,6 +13,7 @@ import { ui } from "./session.js";
 import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
+import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
 import { buildChoices, dueReviewWords, ensurePlan, meaningPool, nextLearnRound, planDay, reviewQuizKind } from "./study-plan.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
@@ -170,11 +171,32 @@ async function run(act, el) {
   if (act === "queue") return queue(el.dataset.id);
   if (act === "passive-play") return playPassive();
   if (act === "save-nick") { state.user.nickname = document.getElementById("nick")?.value.trim() || "小源的同学"; state.user.localSession = true; save(); toast("已保存在这台设备"); return render(); }
-  if (act === "provider") return toast(`${el.dataset.name} 尚未连接。现在用的是保存在这台设备上的本地账号。`);
   if (act === "primary") { setPrimary(el.dataset.id); return render(); }
   if (act === "remove-device") { if (!removeDevice(el.dataset.id)) toast("当前这台设备不能移除"); return render(); }
   if (act === "favorite-voice") { state.settings.voices[el.dataset.lang] = { id: el.dataset.id, favorite: true }; save(); toast("已收藏这个音色"); return render(); }
   if (act === "export-progress") return download("xiaoyuan-progress.json", exportData(), "application/json");
+  if (act === "cloud-signup" || act === "cloud-signin") {
+    const email = document.getElementById("cloud-email")?.value.trim() || "";
+    const password = document.getElementById("cloud-password")?.value || "";
+    if (!validateEmail(email)) { ui.cloud.message = "邮箱格式不对，请检查一下。"; return render(); }
+    if (!validatePassword(password)) { ui.cloud.message = "密码至少要 6 位。"; return render(); }
+    ui.cloud.message = "";
+    const result = act === "cloud-signup" ? await signUpAccount(email, password) : await signInAccount(email, password);
+    if (!result.ok) { ui.cloud.message = result.message || "登录失败，请再试一次。"; toast(ui.cloud.message); return render(); }
+    const sync = await reconcile();
+    toast(sync.ok ? (act === "cloud-signup" ? "注册成功，已登录，记录已同步。" : "登录成功，记录已同步。") : "已登录，但这次没能同步，学习记录还保存在这台设备。");
+    return render();
+  }
+  if (act === "cloud-signout") {
+    await signOutAccount();
+    toast("已退出登录，学习记录还保存在这台设备。");
+    return render();
+  }
+  if (act === "cloud-sync") {
+    const sync = await reconcile();
+    toast(sync.ok ? "已同步到最新。" : "这次没能同步，学习记录还保存在这台设备。");
+    return render();
+  }
   if (act === "resume") { const prog = lessonProgress(el.dataset.id); location.hash = `#/listen/${el.dataset.id}/2`; ui.index = prog.resume || 0; return; }
   if (act === "extensive") return startExtensive();
   if (act === "cefr") return analyzeCefr(el.dataset.id);
