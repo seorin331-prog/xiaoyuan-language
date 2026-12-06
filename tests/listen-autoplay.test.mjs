@@ -40,8 +40,8 @@ test("replaySlow still reads one line only (no chaining)", () => {
   assert.match(dispatchSrc, /return playIndex\(ui\.index, \{ chain: false \}\);/);
 });
 
-test("navigating away stops the chain", () => {
-  assert.match(mainSrc, /addEventListener\("hashchange", \(\) => \{ clearTranslationFailures\(\); stopAudio\(\); draw\(\); \}\);/);
+test("navigating away stops the chain and closes the sheet", () => {
+  assert.match(mainSrc, /addEventListener\("hashchange", \(\) => \{ clearTranslationFailures\(\); stopAudio\(\); closeSheet\(\); draw\(\); \}\);/);
 });
 
 test("listen tabs render without the sidebar progress card, #N button stays", () => {
