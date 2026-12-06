@@ -1,5 +1,5 @@
 import { idbGet } from "./idb.js";
-import { setQuotaHandler } from "./audio.js";
+import { setQuotaHandler, stopAudio } from "./audio.js";
 import { applyWordFilters, dispatch, onChange, onGrammarInput, setRenderer, syncListenTime, updateBackFab } from "./dispatch.js";
 import { openQuota, closeSheet, ensureGrammarGuides } from "./sheets.js";
 import { save, state } from "./store.js";
@@ -265,7 +265,7 @@ document.body.addEventListener("submit", (event) => {
 });
 
 // 切页时清掉翻译失败标记,下次再打开这段就重补一次(失败不跨页锁死)。
-window.addEventListener("hashchange", () => { clearTranslationFailures(); draw(); });
+window.addEventListener("hashchange", () => { clearTranslationFailures(); stopAudio(); draw(); });
 draw();
 
 // Cloud login restores its session in the background and syncs once. Sync
