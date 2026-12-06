@@ -59,6 +59,38 @@ test("없다 matches 없어요 and 않다 matches 않아요", () => {
   assert.deepEqual(matched, ["없다", "않다"]);
 });
 
+test("dictionary form + ending matches: 없다고/있다고/한다고/간다고", () => {
+  // Reported gap (2026-12-06): "친구는 빵이 없다고 말해요。" did not highlight
+  // 없다, because the matcher never handled stem + 다 + ending.
+  const no = highlightStory("친구는 빵이 없다고 말해요.", ["없다"]);
+  assert.match(no.html, /<mark>없다고<\/mark>/);
+  assert.deepEqual(no.matched, ["없다"]);
+  const have = highlightStory("그가 있다고 말해요.", ["있다"]);
+  assert.match(have.html, /<mark>있다고<\/mark>/);
+  assert.deepEqual(have.matched, ["있다"]);
+  const go = highlightStory("그는 학교에 간다고 했어요.", ["가다"]);
+  assert.match(go.html, /<mark>간다고<\/mark>/);
+  assert.deepEqual(go.matched, ["가다"]);
+  const does = highlightStory("그가 공부한다고 해요.", ["하다"]);
+  assert.match(does.html, /<mark>공부한다고<\/mark>/);
+  assert.deepEqual(does.matched, ["하다"]);
+});
+
+test("다+ending branch does not loosen the guards: 가을/나를/학교/가방 still do not match", () => {
+  const autumn = highlightStory("가을에 단풍이 예뻐요.", ["가다"]);
+  assert.doesNotMatch(autumn.html, /<mark>/);
+  assert.deepEqual(autumn.matched, []);
+  const me = highlightStory("나를 봐요.", ["나다"]);
+  assert.doesNotMatch(me.html, /<mark>/);
+  assert.deepEqual(me.matched, []);
+  const school = highlightStory("저는 학교에 가요.", ["하다"]);
+  assert.doesNotMatch(school.html, /<mark>/);
+  assert.deepEqual(school.matched, []);
+  const bag = highlightStory("가방이 있어요.", ["가다"]);
+  assert.doesNotMatch(bag.html, /<mark>/);
+  assert.deepEqual(bag.matched, []);
+});
+
 test("dictionary forms still match", () => {
   const { html, matched } = highlightStory("시간이 있다. 밥을 주다.", ["있다", "주다"]);
   assert.match(html, /<mark>있다<\/mark>/);
