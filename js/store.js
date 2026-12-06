@@ -39,6 +39,11 @@ function blank() {
         zh: { id: VOICES.zh[0].id, favorite: true },
       },
       shadowIntroSeen: false,
+      // 字幕设置(听点点式):原文/翻译各是 显示 | 单击显示 | 不显示;
+      // 翻译与解释语言,目前只有简体中文。
+      captions: "show",
+      captionsZh: "show",
+      explainLang: "zh-CN",
     },
     activeLang: "ko",
     hangul: { passed: false, best: 0, attempts: 0 },
@@ -63,6 +68,8 @@ function blank() {
     listenSegs: {},
     listenWords: {},
     listenExplain: {},
+    // 词组画线:每段材料每句最多 3 个重点短语(原文+中文意思),AI 一次挑完按段存。
+    listenPhrases: {},
     listenNotes: {},
     listenFavs: {},
     listenMissed: {},
@@ -159,6 +166,7 @@ function normalize(raw) {
   next.listenSegs = raw.listenSegs || {};
   next.listenWords = raw.listenWords || {};
   next.listenExplain = raw.listenExplain || {};
+  next.listenPhrases = raw.listenPhrases || {};
   next.listenNotes = raw.listenNotes || {};
   next.listenFavs = raw.listenFavs || {};
   next.listenMissed = raw.listenMissed || {};
