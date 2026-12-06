@@ -10,6 +10,51 @@ let hold = false;
 let onQuota = () => {};
 const cache = new Map();
 
+// 手机上语音要在点的那一下里先解锁:只用一个 Audio 元素,第一次点的时候
+// 在手势里放一段无声,之后再播(哪怕是异步取回来的音频)也不会被拦。
+let player = null;
+let unlocked = false;
+const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+
+function getPlayer() {
+  if (!player) {
+    player = new Audio();
+    player.preservesPitch = true;
+    player.mozPreservesPitch = true;
+    player.webkitPreservesPitch = true;
+  }
+  return player;
+}
+
+export function unlockAudio() {
+  if (unlocked || typeof document === "undefined") return;
+  unlocked = true;
+  try {
+    const a = getPlayer();
+    if (!a.src) a.src = SILENT_WAV;
+    const p = a.play();
+    if (p) p.catch(() => {});
+  } catch { /* ignore */ }
+}
+
+export function isPlaying() {
+  if (current && !current.paused) return true;
+  const media = lessonMedia();
+  if (media && !media.paused) return true;
+  if (globalThis.speechSynthesis?.speaking) return true;
+  return false;
+}
+
+// 转录页底下那条播放条的主按钮(▶/⏸):播的时候变 ⏸,停了变回 ▶。
+// 设回 ▶ 之前先确认没有新的一句已经在播,免得把正在播的状态盖掉。
+function syncMainButton(icon) {
+  if (typeof document === "undefined") return;
+  const btn = document.querySelector(".listen-playerbar .player-main");
+  if (!btn) return;
+  if (icon === "▶" && isPlaying()) return;
+  btn.textContent = icon;
+}
+
 export function setQuotaHandler(fn) {
   onQuota = fn;
 }
@@ -29,6 +74,7 @@ export function stopAudio() {
   const media = lessonMedia();
   if (media && !media.paused) media.pause();
   if (globalThis.speechSynthesis) speechSynthesis.cancel();
+  syncMainButton("▶");
 }
 
 export function togglePause() {
@@ -73,6 +119,7 @@ export async function speakSequence(lines, lang, rate, onIndex, from = 0) {
 }
 
 async function speakRaw(text, lang, rate, my) {
+  unlockAudio();
   const clean = clip(String(text || "").replace(/<[^>]+>/g, " "), 800);
   if (!clean) return { played: false };
   const box = globalThis.localStorage;
@@ -132,17 +179,16 @@ async function cachedUrl(text, lang) {
 function playUrl(url, rate, my) {
   return new Promise((resolve, reject) => {
     if (my !== token) { resolve(); return; }
-    const audio = new Audio(url);
+    const audio = getPlayer();
+    audio.src = url;
     current = audio;
-    audio.preservesPitch = true;
-    audio.mozPreservesPitch = true;
-    audio.webkitPreservesPitch = true;
     audio.playbackRate = Number(rate) || 1;
     let settled = false;
     const finish = () => {
       if (settled) return;
       settled = true;
       if (current === audio) current = null;
+      syncMainButton("▶");
       resolve();
     };
     audio.onended = finish;
@@ -151,7 +197,7 @@ function playUrl(url, rate, my) {
       if (my !== token || audio.ended || audio.currentTime > 0.05) finish();
     };
     audio.onerror = () => { if (!settled) { settled = true; reject(new Error("播放失败")); } };
-    audio.play().catch((error) => { if (!settled) { settled = true; reject(error); } });
+    audio.play().then(() => syncMainButton("⏸")).catch((error) => { if (!settled) { settled = true; reject(error); } });
   });
 }
 
@@ -171,9 +217,10 @@ function browserSpeak(text, lang, rate, my) {
     utter.lang = lang === "ko" ? "ko-KR" : lang === "zh" ? "zh-CN" : "en-US";
     utter.rate = Math.max(0.7, Math.min(Number(rate) || 1, 1.3));
     const timer = setTimeout(() => { try { speechSynthesis.cancel(); } catch { /* ignore */ } resolve(); }, Math.min(8000, 700 + text.length * 70));
-    const done = () => { clearTimeout(timer); resolve(); };
+    const done = () => { clearTimeout(timer); syncMainButton("▶"); resolve(); };
     utter.onend = done;
     utter.onerror = done;
     speechSynthesis.speak(utter);
+    syncMainButton("⏸");
   });
 }
