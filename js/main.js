@@ -269,7 +269,9 @@ document.body.addEventListener("submit", (event) => {
 });
 
 // 切页时清掉翻译失败标记,下次再打开这段就重补一次(失败不跨页锁死)。
-window.addEventListener("hashchange", () => { clearTranslationFailures(); stopAudio(); draw(); });
+// 底页(句子详情/查词/字幕设置)也跟着关掉:它不属于新的一页,留着会
+// 盖住新页面,还挡住侧边栏,只能手动点 × 才能走。
+window.addEventListener("hashchange", () => { clearTranslationFailures(); stopAudio(); closeSheet(); draw(); });
 draw();
 
 // Cloud login restores its session in the background and syncs once. Sync
