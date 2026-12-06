@@ -463,7 +463,7 @@ function replaySlow(el) {
     note.textContent = "正在 0.75× 慢速重播这一句";
   }
   toast("正在慢速重播这一句");
-  return playIndex(ui.index);
+  return playIndex(ui.index, { chain: false });
 }
 
 function findWord(text) {
@@ -967,7 +967,30 @@ async function playAll() {
   await speakSequence(piece.lines.map((line) => line.text), piece.lang, ui.rate, highlight);
 }
 
-async function playIndex(index) {
+// 原音频/导入音频播到一句末尾:循环就重读这句,连播就跳到下一句的开头,
+// 播到段尾(练习)或全文末尾(转录)才停。点别的句子会重设这只 handler,
+// 所以连播自然从新点那句重新开始;暂停、切页会先停掉音频,handler 也
+// 就不再触发。
+function chainMedia(mediaEl, piece, from, endIndex, chain) {
+  let cur = from;
+  mediaEl.ontimeupdate = () => {
+    const curLine = piece.lines[cur];
+    const curEnd = curLine?.end;
+    if (!curEnd || mediaEl.currentTime < Number(curEnd)) return;
+    if (ui.loop) { mediaEl.currentTime = Number(curLine.start ?? 0); return; }
+    if (!chain || cur >= endIndex) { mediaEl.pause(); updateKaraoke(); return; }
+    cur += 1;
+    ui.index = cur;
+    highlight(cur);
+    if (piece?.id) countListen(piece.id, cur);
+    mediaEl.currentTime = Number(piece.lines[cur].start ?? 0);
+  };
+}
+
+// 点一句就从这句开始连着往下读,读到段尾(练习)或全文末尾(转录)才停;
+// 暂停、点别的句子、切页都会停掉。replaySlow 慢速重播只读一句,
+// 走 chain:false。
+async function playIndex(index, { chain = true } = {}) {
   const piece = currentPiece();
   if (!piece?.lines?.[index]) return;
   const pauseBtn = document.querySelector("#player [data-act=pause]");
@@ -976,20 +999,15 @@ async function playIndex(index) {
   highlight(index);
   if (piece?.id) countListen(piece.id, index);
   const line = piece.lines[index];
+  // 连播到哪里:转录播到整段最后一句,练习只播到当前段最后一句。
+  const endIndex = clampListenIndex(piece.lines.length - 1);
   if (piece.mediaKey) {
     const imported = await ensureImportedMedia(piece);
     if (!imported) return toast("这段音频还没从这台设备读出来。");
-    const start = Number(piece.lines[index].start ?? 0);
-    const end = piece.lines[index].end;
     imported.preservesPitch = true;
     imported.playbackRate = ui.rate;
-    imported.currentTime = start;
-    imported.ontimeupdate = () => {
-      if (end && imported.currentTime >= Number(end)) {
-        if (ui.loop) imported.currentTime = start;
-        else { imported.pause(); updateKaraoke(); }
-      }
-    };
+    imported.currentTime = Number(piece.lines[index].start ?? 0);
+    chainMedia(imported, piece, index, endIndex, chain);
     await imported.play();
     return;
   }
@@ -998,19 +1016,23 @@ async function playIndex(index) {
     media.preservesPitch = true;
     media.playbackRate = ui.rate;
     media.currentTime = Number(line.start) || 0;
-    media.ontimeupdate = () => {
-      if (line.end && media.currentTime >= line.end) {
-        if (ui.loop) media.currentTime = Number(line.start) || 0;
-        else { media.pause(); updateKaraoke(); }
-      }
-    };
+    chainMedia(media, piece, index, endIndex, chain);
     await media.play();
     return;
   }
   // loopSpeak only plays while ui.loop is on (it defaults to off), so a
   // single tap must read the line once instead of looping zero times.
   if (ui.loop) await loopSpeak(line.text, piece.lang, ui.rate, () => ui.loop);
-  else await speak(line.text, piece.lang, ui.rate);
+  else if (!chain) await speak(line.text, piece.lang, ui.rate);
+  else await speakSequence(
+    piece.lines.slice(index, endIndex + 1).map((l) => l.text),
+    piece.lang, ui.rate,
+    (local) => {
+      const idx = index + local;
+      highlight(idx);
+      if (local > 0 && piece?.id) countListen(piece.id, idx);
+    },
+  );
 }
 
 function highlight(index) {
