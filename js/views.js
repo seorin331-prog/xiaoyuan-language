@@ -711,12 +711,12 @@ function listenPlayerbar(piece, lines, { segBtn = false, playAct = "listen-play"
     <button type="button" class="listen-back-fab fab-hidden" data-act="listen-back" aria-label="回到当前句">回到当前</button>`;
 }
 
-// 转录页的翻译状态:缺中文时先露一句“正在补中文…”,补失败了换成重试按钮。
+// 转录页的翻译状态:缺中文时先露一句“正在翻译中，已翻译 X/Y 句”,补失败了换成重试按钮。
 function translationNote(piece, lines) {
   const status = translationStatus(piece.id, lines);
   if (!status.missing) return "";
-  if (status.failed && !status.working) return `<p class="translate-note"><button type="button" class="secondary" data-act="retry-translations" data-id="${esc(piece.id)}">翻译没取到，点一下重试</button></p>`;
-  return `<p class="muted translate-note">正在补中文…</p>`;
+  if (status.failed && !status.working) return `<p class="translate-note" data-id="${esc(piece.id)}"><button type="button" class="secondary" data-act="retry-translations" data-id="${esc(piece.id)}">翻译没取到，点一下重试</button></p>`;
+  return `<p class="muted translate-note" data-id="${esc(piece.id)}">正在翻译中，已翻译 ${status.translated}/${status.total} 句</p>`;
 }
 
 // ---- 转录 ----
