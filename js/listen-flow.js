@@ -284,13 +284,25 @@ export function phrasesPrompt(lang, lines) {
 }
 
 export function parsePhrases(text, lineCount) {
+  const cleaned = String(text || "").replace(/```json|```/g, "").trim();
+  // AI 常在 JSON 前后加一两句说明,先把第一个 [...] 抠出来再解析。
+  const start = cleaned.indexOf("[");
+  const end = cleaned.lastIndexOf("]");
+  const json = start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
   let data = null;
   try {
-    data = JSON.parse(String(text || "").replace(/```json|```/g, "").trim());
+    data = JSON.parse(json);
   } catch {
     return null;
   }
-  if (!Array.isArray(data)) return null;
+  if (!Array.isArray(data)) {
+    // 有的模型包一层对象返回,如 {phrases:[...]}。
+    if (data && typeof data === "object") {
+      const arr = Object.values(data).find((v) => Array.isArray(v));
+      if (!arr) return null;
+      data = arr;
+    } else return null;
+  }
   const out = {};
   for (const item of data) {
     const line = Number(item?.line);
@@ -311,22 +323,71 @@ export function getPhrases(pieceId, lineIdx) {
   return (state.listenPhrases?.[pieceId]?.[lineIdx] || []).slice(0, 3);
 }
 
+// AI 挑短语失败时的本地兜底:用已经缓存的预习生词(做过预习那步就有),
+// 看它出现在第几句,就把那词当作那句的重点短语;句子讲解里的重点表达
+// 本来就优先读(getPhrases),不用这里再算。没有缓存就空着,下次打开再试 AI。
+export function fallbackPhrases(pieceId, lines, lang) {
+  const out = {};
+  for (const [seg, group] of getSegments(pieceId, lines).entries()) {
+    const words = getPreviewWords(pieceId, seg);
+    if (!words?.length) continue;
+    for (const idx of group) {
+      const text = lines[idx]?.text || "";
+      if (!text) continue;
+      const lower = lang === "ko" ? text : text.toLowerCase();
+      for (const w of words) {
+        const needle = String(w.word || "").trim();
+        if (!needle) continue;
+        const at = lang === "ko" ? text.indexOf(needle) : lower.indexOf(needle.toLowerCase());
+        if (at < 0) continue;
+        out[idx] = out[idx] || [];
+        if (out[idx].length >= 3) break;
+        if (out[idx].some((p) => p.text === needle)) continue;
+        out[idx].push({ text: needle, meaning: w.meaning || w.def || "" });
+      }
+    }
+  }
+  return out;
+}
+
+// 只比短语本身(去掉 at / fallback 这些存放标记),兜底没变就不重画。
+function samePhrases(a, b) {
+  const strip = (entry) => {
+    if (!entry) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(entry)) {
+      if (k === "at" || k === "fallback") continue;
+      out[k] = v;
+    }
+    return out;
+  };
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+}
+
 const phrasesInFlight = new Set();
-const phrasesFailed = new Set();
 
 export async function ensurePhrases(pieceId, lines, lang) {
   if (typeof document === "undefined" || !(lines || []).length) return false;
-  if (state.listenPhrases?.[pieceId] || phrasesInFlight.has(pieceId) || phrasesFailed.has(pieceId)) return false;
+  const existing = state.listenPhrases?.[pieceId];
+  // AI 挑好的结果不再重跑;本地兜底的下次打开还可以再试一次 AI。
+  // 失败不再整会话锁死:每打开一次页面就重试一次。
+  if (existing && !existing.fallback) return false;
+  if (phrasesInFlight.has(pieceId)) return false;
   phrasesInFlight.add(pieceId);
   try {
     const answer = await askAI(phrasesPrompt(lang, lines), 1200);
     const parsed = parsePhrases(answer, lines.length);
-    if (!parsed) { phrasesFailed.add(pieceId); return false; }
+    if (!parsed) throw new Error("phrases parse failed");
     state.listenPhrases[pieceId] = { ...parsed, at: Date.now() };
     save();
     return true;
   } catch {
-    phrasesFailed.add(pieceId);
+    const fallback = fallbackPhrases(pieceId, lines, lang);
+    if (Object.keys(fallback).length && !samePhrases(existing, fallback)) {
+      state.listenPhrases[pieceId] = { ...fallback, fallback: true, at: Date.now() };
+      save();
+      return true;
+    }
     return false;
   } finally {
     phrasesInFlight.delete(pieceId);
@@ -419,6 +480,27 @@ export async function ensureTranslations(pieceId, lines, lang) {
   }
 }
 
+// 转录页看翻译状态:还缺几句、正在补、还是补失败了。
+export function translationStatus(pieceId, lines) {
+  const missing = (lines || []).filter((line) => !(line.zh || "").trim() && (line.text || "").trim()).length;
+  return { missing, working: translating.has(pieceId), failed: translateFailed.has(pieceId) };
+}
+
+export function clearTranslationFailure(pieceId) {
+  translateFailed.delete(pieceId);
+}
+
+// 换页就清掉所有失败标记,下次打开这段再试一次(失败不再整会话锁死)。
+export function clearTranslationFailures() {
+  translateFailed.clear();
+}
+
+// 手动重试:先清掉失败标记,再跑一遍自动补翻译。
+export async function retryTranslations(pieceId, lines, lang) {
+  clearTranslationFailure(pieceId);
+  return ensureTranslations(pieceId, lines, lang);
+}
+
 export async function ensureListenFlow() {
   if (typeof document === "undefined" || typeof location === "undefined") return false;
   const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
@@ -428,7 +510,10 @@ export async function ensureListenFlow() {
   const lines = state.edits[piece.id] || piece.lines || [];
   let changed = false;
   // 转录和练习页:缺中文就后台自动补(编辑页不补,免得改着改着重画)。
+  const wasTranslationFailed = translateFailed.has(piece.id);
   if ((tab === "transcript" || tab === "practice") && (await ensureTranslations(piece.id, lines, piece.lang || "en"))) changed = true;
+  // 补翻译失败了也要重画一次,好让“翻译没取到，点一下重试”露出来。
+  if (translateFailed.has(piece.id) && !wasTranslationFailed) changed = true;
   // 词组画线也是后台一次挑完,挑好重画,转录和精听里的重点短语就画上彩线了。
   if (tab === "transcript" || tab === "practice") {
     if (await ensurePhrases(piece.id, lines, piece.lang || "en")) changed = true;
