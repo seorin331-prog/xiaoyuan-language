@@ -16,8 +16,6 @@ mark { background:#f8dfa1; color:#51452d; padding:1px 3px; border-radius:4px; }
 .line.on, .line.active { border-color:#73927a; background:#edf4eb; }
 .line .who, .line .src, .line .zh { display:block; width:100%; max-width:100%; min-width:0; margin:0; }
 .line .src { font-size:15px; line-height:1.7; }
-.link-pills { display:flex; flex-flow:row wrap; gap:6px; width:100%; max-width:100%; margin:2px 0 0; }
-.link-pill { display:inline-flex; align-items:center; justify-content:center; width:auto; height:auto; min-height:28px; max-width:none; flex:0 0 auto; white-space:nowrap; writing-mode:horizontal-tb; padding:4px 10px; border:0; border-radius:999px; background:#fff0d7; color:#7b5d23; font-size:12px; line-height:1.2; }
 .media { width:100%; margin:8px 0; }
 .warn { color:#8c3d32; }
 .cards, .list { display:grid; gap:12px; }
@@ -76,7 +74,6 @@ a, a:hover, a:visited { text-decoration: none; }
 .hero { background: #fde8ee; }
 .hero:after { content: none; }
 .nav button.active, .nav button:hover { background: #e7f6ee; color: #3D5A48; }
-.link-pill { background: #F9A8B8; color: #6d3140; }
 .pill { background: #e7f6ee; color: #3D5A48; }
 .greet, .diary-title, .me-head, .page-hero, .cheer { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .greet-avatar { width: 148px; flex: none; }
@@ -324,7 +321,11 @@ body {
 #shadow-fallback { width: 100%; min-height: 84px; border: 2px solid #F6C9D4; border-radius: 16px; background: #FDEEF2; padding: 12px 14px; line-height: 1.7; resize: vertical; box-sizing: border-box; }
 #shadow-fallback:focus { outline: none; border-color: #F9A8B8; box-shadow: 0 0 0 3px #f9a8b833; }
 .shadow-fallback .primary { justify-self: start; }
-.shadow-tip { display: inline-block; background: #E7F6EE; border-radius: 999px; padding: 8px 14px; }
+/* Diary step 4 key lines: soft pink-cream card + cute pill buttons, no grey. */
+.key-line { background: linear-gradient(145deg, #fffdf8, #fdeef2); border: 2px dashed #F6C9D4; border-radius: 20px; }
+.key-line-ko { font: 600 17px "Noto Sans KR", sans-serif; color: #3D5A48; }
+.shadow-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border: 0; border-radius: 999px; background: #F9A8B8; color: #6d3140; font-size: 13px; font-weight: 700; box-shadow: 0 6px 16px #f9a8b855; cursor: pointer; }
+.shadow-btn.soft { background: #fffefa; color: #6d3140; border: 2px solid #F6C9D4; box-shadow: none; }
 /* 2. 资料页 link: bare underlined text -> pill chip. */
 .chip-link { display: inline-flex; align-items: center; gap: 6px; background: #FDE8EE; color: #3D5A48; border: 2px dashed #F9A8B8; border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 14px #3d5a4814; transition: transform .18s ease; }
 .chip-link:hover { transform: translateY(-1px) scale(1.03); }
