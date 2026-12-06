@@ -35,6 +35,8 @@ a.round { display:grid; place-items:center; text-decoration:none; }
 .sheet-head h2 { margin:0; }
 .player-progress { display:inline-flex; align-items:center; gap:6px; min-width:160px; flex:1 1 180px; font-size:12px; color:var(--muted); }
 .player-progress input { flex:1; min-width:90px; accent-color:#547663; }
+.listen-progress { text-align:center; color:var(--muted); font-size:13px; margin:18px 0; }
+button.primary:disabled { opacity:.45; cursor:not-allowed; }
 .day.locked { opacity:1; background:#f4f3ee; }
 .day.locked small { display:block; font-size:11px; line-height:1.45; color:#5c675e; margin-top:6px; }
 .miss-note { color:#7b5d23; margin:0; }
