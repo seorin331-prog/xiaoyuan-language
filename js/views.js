@@ -3,7 +3,7 @@ import { getWordbookWords, loadWordbook, loadedWordbooks, resetWordbookLoad, wor
 import { GRAMMAR_CATEGORIES, GRAMMAR_TOTAL, filterGrammar, getGrammar, grammarLoadFailed, levelBand, loadAllGrammar } from "../content/grammar/index.js";
 import { indexWordbook } from "./lexicon.js";
 import { dayScene, scene, xiaoyuan } from "./art.js";
-import { bar, editHtml, page, playerHtml, rememberLinks, steps } from "./bits.js";
+import { bar, page, playerHtml, rememberLinks, steps, subHidden } from "./bits.js";
 import { t } from "./i18n.js";
 import { dayDone, dayUnlocked, familiarity, lessonDone, masteredCount, recommendLesson, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
@@ -13,10 +13,11 @@ import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
 import { annotate } from "./phonetics.js";
 import { renderGrammarGuide } from "./api.js";
+import { linkify } from "./util.js";
 import { highlightEnding, matchDialogueLines } from "./grammar-match.js";
 import { dayKey, esc, highlightStory } from "./util.js";
 import { VOICES } from "./voices.js";
-import { PRACTICE_STEP_LABELS, RETELL_OPENER, getPreviewWords, getSegments, lineKey, segKey, segStepsOf, segmentDone } from "./listen-flow.js";
+import { PRACTICE_STEP_LABELS, RETELL_OPENER, getPhrases, getPreviewWords, getSegments, lineKey, segKey, segStepsOf, segmentDone } from "./listen-flow.js";
 
 const KO_STEPS = ["走进剧情", "遇见新词", "听懂对话", "拆解语法", "自己表达", "回顾收获"];
 
@@ -645,7 +646,7 @@ function listen(route) {
   let tab = parts[2] || "transcript";
   let seg = Math.max(0, Math.min(segTotal - 1, Number(route.query.get("seg") || 0)));
   let step = Math.max(0, Math.min(3, Number(route.query.get("step") || 0)));
-  if (tab !== "transcript" && tab !== "practice" && tab !== "retell") {
+  if (tab !== "transcript" && tab !== "practice" && tab !== "retell" && tab !== "edit") {
     const oldStep = Number(tab);
     tab = "practice";
     step = Number.isNaN(oldStep) ? 0 : Math.min(3, oldStep + 1);
@@ -661,7 +662,10 @@ function listen(route) {
     ui.previewKey = "";
     ui.sentenceSheet = null;
     ui.blindReveal = -1;
+    ui.editLine = -1;
   }
+  // 听力页不用旧的内联编辑(ui.editing 是日记那边的);编辑走专门的编辑页。
+  ui.editing = false;
   ui.listenSeg = seg;
   const level = piece.lang === "ko" ? (piece.level || "TOPIK") : `${piece.cefr || "未分级"} · ${piece.minutes || "?"} 分钟`;
   const face = ui.cheer?.mood || "think";
@@ -669,16 +673,17 @@ function listen(route) {
   const body =
     tab === "transcript" ? listenTranscript(piece, lines, segments, prog)
     : tab === "retell" ? listenRetell(piece, lines, segments, prog)
+    : tab === "edit" ? listenEdit(piece, lines)
     : listenPractice(piece, lines, segments, seg, step, prog);
   return `<div class="listen-page${ui.hideZh ? " hide-zh" : ""}" data-piece="${esc(id)}">
     <div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">${esc(level)}</p><h1>${esc(piece.title)}</h1><p>先看转录，再分段练习，最后用自己的话复述出来。</p></div></div>${feedback}
-    <nav class="listen-tabs" role="tablist" aria-label="听力页签">
+    ${tab === "edit" ? "" : `<nav class="listen-tabs" role="tablist" aria-label="听力页签">
       <a role="tab" aria-selected="${tab === "transcript"}" class="${tab === "transcript" ? "active" : ""}" href="#/listen/${esc(id)}/transcript">转录</a>
       <a role="tab" aria-selected="${tab === "practice"}" class="${tab === "practice" ? "active" : ""}" href="#/listen/${esc(id)}/practice?seg=${seg}&step=0">练习</a>
       <a role="tab" aria-selected="${tab === "retell"}" class="${tab === "retell" ? "active" : ""}" href="#/listen/${esc(id)}/retell">复述</a>
-    </nav>
+    </nav>`}
     ${body}
-    <aside class="card listen-side">${bar(prog.steps.length, 4)}<p>练习进度 ${prog.steps.length}/4 步 · 盲听重播 ${prog.replays || 0} 次</p><a class="chip-link" href="#/source/${esc(id)}">📄 资料页</a></aside>
+    ${tab === "edit" ? "" : `<aside class="card listen-side">${bar(prog.steps.length, 4)}<p>练习进度 ${prog.steps.length}/4 步 · 盲听重播 ${prog.replays || 0} 次</p><a class="chip-link" href="#/source/${esc(id)}">📄 资料页</a></aside>`}
   </div>`;
 }
 
@@ -694,10 +699,10 @@ function listenTranscript(piece, lines, segments, prog) {
     const fav = !!state.listenFavs?.[lineKey(piece.id, index)];
     const missed = !!state.listenMissed?.[lineKey(piece.id, index)];
     return `<article class="transcript-line${ui.index === index ? " on" : ""}" id="line-${index}" data-line="${index}">
-      <button type="button" class="transcript-text" data-act="play-line" data-i="${index}" title="点一下就读这句">
+      <div class="transcript-text" data-act="play-line" data-i="${index}" role="button" tabindex="0" title="点一下就读这句">
         <span class="line-no">${index + 1}</span>
-        <span class="line-body"><span class="line-text">${esc(line.text || "")}</span>${line.zh ? `<span class="line-zh">${esc(line.zh)}</span>` : ""}</span>
-      </button>
+        <span class="line-body"><span class="line-text${subHidden("captions", piece.id, index) ? " hidden" : ""}">${linkify(line.text || "", langName, { sentence: line.text || "", zh: line.zh || "", phrases: getPhrases(piece.id, index) })}</span>${line.zh ? `<span class="line-zh${subHidden("captionsZh", piece.id, index) ? " hidden" : ""}">${esc(line.zh)}</span>` : ""}</span>
+      </div>
       <div class="sentence-tools" role="group" aria-label="这句的操作">
         <button type="button" data-act="copy-line" data-text="${esc(line.text || "")}">复制</button>
         <button type="button" data-act="edit-line" data-line="${index}">编辑句子</button>
@@ -708,20 +713,76 @@ function listenTranscript(piece, lines, segments, prog) {
     </article>`;
   }).join("");
   return `<section class="transcript">
-    <div class="seg-chips" aria-label="分段">${chips}<button type="button" class="seg-chip reseg" data-act="resegment-listen" data-id="${esc(piece.id)}">重新分段</button></div>
-    <p class="muted">点一句就播那一句。点分段可以跳去练那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
-    ${ui.editing ? `<div class="card edit-card"><p><b>正在编辑字幕</b> · 改完点「完成编辑」就存下来。合句、拆句、改字都在这里。</p>${editHtml(piece.id, lines)}<div class="bar"><button type="button" class="primary" data-act="edit-toggle">完成编辑</button><button type="button" class="secondary" data-act="resegment">AI 重新分句</button></div></div>` : ""}
-    <div class="transcript-lines">${rows}</div>
-    <div class="listen-playerbar" role="region" aria-label="播放器">
-      <button type="button" data-act="listen-loop" aria-label="循环本句">${ui.loop ? "循环中" : "循环"}</button>
-      <button type="button" data-act="listen-seg-btn" aria-label="分段">分段</button>
-      <button type="button" data-act="listen-prev" aria-label="上一句">上一句</button>
-      <button type="button" class="player-main" data-act="listen-play" aria-label="播放当前句">▶</button>
-      <button type="button" data-act="listen-next-line" aria-label="下一句">下一句</button>
-      <button type="button" data-act="listen-rate" aria-label="倍速">${ui.rate || 1}×</button>
-      <button type="button" data-act="listen-sub" aria-label="字幕开关">字幕</button>
+    <div class="transcript-top">
+      <div class="seg-chips" aria-label="分段">${chips}<button type="button" class="seg-chip reseg" data-act="resegment-listen" data-id="${esc(piece.id)}">重新分段</button></div>
+      <div class="transcript-actions">
+        <button type="button" data-act="listen-download" aria-label="下载">↓</button>
+        <button type="button" data-act="listen-more" aria-label="更多">•••</button>
+      </div>
     </div>
-    <p class="muted player-hint"><button type="button" class="linklike" data-act="listen-back">回到当前句</button> · 字幕按钮可以藏起中文翻译。</p>
+    <p class="muted">点一句就播那一句。点分段可以跳去练那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
+    <div class="transcript-lines">${rows}</div>
+    ${piece.mediaKey ? `<audio id="media" class="media" data-media="${esc(piece.mediaKey)}" hidden></audio>` : ""}
+    <div class="listen-playerbar" role="region" aria-label="播放器">
+      <div class="listen-timerow">
+        <span class="listen-time" id="listen-time-cur">${piece.mediaKey ? "0:00" : `第 ${Math.max(0, Math.min(ui.index || 0, lines.length - 1)) + 1} 句`}</span>
+        <input id="listen-seek" type="range" min="0" max="${piece.mediaKey ? 100 : Math.max(0, lines.length - 1)}" value="${piece.mediaKey ? 0 : Math.max(0, Math.min(ui.index || 0, lines.length - 1))}" data-act="listen-seek" aria-label="播放进度">
+        <span class="listen-time" id="listen-time-total">${piece.mediaKey ? "--:--" : `共 ${lines.length} 句`}</span>
+      </div>
+      <div class="listen-controls">
+        <button type="button" data-act="listen-loop" aria-label="循环本句">${ui.loop ? "循环中" : "循环"}</button>
+        <button type="button" data-act="listen-seg-btn" aria-label="分段">分段</button>
+        <button type="button" data-act="listen-prev" aria-label="上一句">上一句</button>
+        <button type="button" class="player-main" data-act="listen-play" aria-label="播放当前句">▶</button>
+        <button type="button" data-act="listen-next-line" aria-label="下一句">下一句</button>
+        <button type="button" data-act="listen-rate" aria-label="倍速">${ui.rate || 1}×</button>
+        <button type="button" data-act="subtitle-settings" aria-label="字幕设置">字幕</button>
+      </div>
+    </div>
+    <button type="button" class="listen-back-fab fab-hidden" data-act="listen-back" aria-label="回到当前句">回到当前</button>
+    <p class="muted player-hint">字幕按钮可以调原文和翻译是显示、点一下再显示，还是不显示。</p>
+  </section>`;
+}
+
+// 秒数 -> mm:ss(编辑页的时间戳用)。
+function mmss(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+// ---- 编辑句子(单独一页,照着听点点的编辑页排版,粉粉的可爱风) ----
+// 从转录的“编辑句子”或播放器工具的“编辑字幕”进来,顶上有返回,改完点保存回转录。
+function listenEdit(piece, lines) {
+  const focus = ui.editLine;
+  const rows = lines.map((line, index) => {
+    const time = line.start != null && line.end != null ? `${mmss(line.start)} - ${mmss(line.end)}` : "";
+    return `<article class="card edit-card${focus === index ? " edit-focus" : ""}" id="edit-row-${index}">
+      <div class="edit-card-head">
+        <span class="edit-no">${index + 1}</span>
+        ${time ? `<span class="edit-time">${esc(time)}</span>` : ""}
+        <span class="edit-move">
+          <button type="button" data-act="edit-move" data-i="${index}" data-dir="-1" ${index === 0 ? "disabled" : ""} aria-label="上移">↑</button>
+          <button type="button" data-act="edit-move" data-i="${index}" data-dir="1" ${index === lines.length - 1 ? "disabled" : ""} aria-label="下移">↓</button>
+        </span>
+        <button type="button" class="secondary edit-split" data-act="split" data-i="${index}">拆句</button>
+      </div>
+      <input class="edit-src" data-act="edit-src" data-i="${index}" value="${esc(line.text || "")}" placeholder="原文" aria-label="原文">
+      <input class="edit-zh" data-act="edit-zh" data-i="${index}" value="${esc(line.zh || "")}" placeholder="中文翻译" aria-label="中文翻译">
+      <div class="bar edit-card-actions">
+        <button type="button" class="secondary" data-act="merge" data-i="${index}" ${index === lines.length - 1 ? "disabled" : ""}>合并</button>
+        <button type="button" class="secondary" data-act="edit-add" data-i="${index}">+ 新增句子</button>
+      </div>
+    </article>`;
+  }).join("");
+  return `<section class="edit-page">
+    <div class="edit-head"><a class="edit-back" href="#/listen/${esc(piece.id)}/transcript" aria-label="返回转录">‹</a><h2>编辑句子</h2></div>
+    <div class="bar"><button type="button" class="primary" data-act="edit-add" data-i="-1">+ 新增句子</button></div>
+    <div class="edit-list">${rows || `<p class="empty">还没有句子，点上面加一句。</p>`}</div>
+    <div class="edit-bottombar" role="region" aria-label="编辑操作">
+      <button type="button" class="secondary" data-act="resegment">AI 拆分</button>
+      <button type="button" class="secondary" data-act="edit-reset">重置</button>
+      <button type="button" class="primary" data-act="edit-save">保存</button>
+    </div>
   </section>`;
 }
 
@@ -804,35 +865,45 @@ function practiceIntensive(piece, segLines, base, langName) {
   <p class="muted">点一句打开详细讲解：意群、重点表达、举一反三，还有你自己的笔记。</p>`;
 }
 
-// 练习第 3 步:跟读。只练这一段里的关键句,可以录下来回听。
+// 练习第 3 步:跟读。一次只练一句卡片:原文(重点词画粉线)+中文、已听次数,
+// 下面一行控制钮(循环/播放/录音/听录音/倍速/字幕),再下面是这段其余的句子,
+// 点哪句就练哪句。底下是这段的统计。
 function practiceShadow(piece, seg, segLines, base, langName, prog) {
   const allLines = linesOf(piece);
   const keyIdx = (piece.keyLines || []).map(Number).filter((i) => i >= base && i < base + segLines.length);
   const targets = keyIdx.length ? keyIdx : segLines.map((_, i) => base + i);
-  return `${targets.map((index) => {
-    const line = allLines[index];
-    if (!line) return "";
-    const links = annotate(line.text || "", langName, piece.manuals || []);
-    rememberLinks(`${piece.id}:${index}`, links);
-    const count = prog.lineListens?.[index] || 0;
-    const recKey = `${piece.id}:${index}`;
-    const rec = ui.recordings[recKey];
-    const recording = ui.recording?.key === recKey;
-    return `<article class="card shadow-card">
-      <p>${esc(line.text)}</p>
-      ${line.zh ? `<p class="muted">${esc(line.zh)}</p>` : ""}
-      ${links.length ? `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece.id)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>` : ""}
-      <div class="bar shadow-controls">
-        <button type="button" data-act="shadow-start" data-text="${esc(line.text)}" data-lang="${langName}" data-piece="${esc(piece.id)}" data-line="${index}">跟读</button>
-        <button type="button" data-act="record-toggle" data-id="${esc(piece.id)}" data-line="${index}">${recording ? "■ 停止录音" : "🎙 录下来"}</button>
-        ${rec ? `<button type="button" data-act="record-play" data-id="${esc(piece.id)}" data-line="${index}">▶ 听我的录音</button>` : ""}
-        <span class="muted">已听 ${count} 次</span>
-      </div>
-    </article>`;
-  }).join("")}
+  if (!targets.length) return `<p class="empty">这一段没有句子。</p>`;
+  const current = targets.includes(ui.shadowLine) ? ui.shadowLine : targets[0];
+  const line = allLines[current];
+  if (!line) return `<p class="empty">这一段没有句子。</p>`;
+  // 重点词:这句的讲解(精听里看过)缓存里有,就把第一个重点表达画出来。
+  const detail = state.listenExplain?.[`${piece.id}:${current}`];
+  const expr = detail?.expressions?.[0]?.text || "";
+  const count = prog.lineListens?.[current] || 0;
+  const recKey = `${piece.id}:${current}`;
+  const rec = ui.recordings[recKey];
+  const recording = ui.recording?.key === recKey;
+  const listened = Object.values(prog.lineListens || {}).reduce((n, c) => n + (c || 0), 0);
+  const recorded = Object.keys(ui.recordings || {}).filter((k) => k.startsWith(`${piece.id}:`)).length;
+  const favCount = Object.keys(state.listenFavs || {}).filter((k) => k.startsWith(`${piece.id}:`)).length;
+  const others = targets.filter((i) => i !== current);
+  return `<article class="card shadow-card-now">
+    <div class="shadow-card-head"><span class="shadow-count">已听 ${count} 次</span></div>
+    <p class="shadow-text">${linkify(line.text, langName, { sentence: line.text, zh: line.zh || "", highlight: expr })}</p>
+    ${line.zh ? `<p class="muted shadow-zh">${esc(line.zh)}</p>` : ""}
+    <div class="bar shadow-controls">
+      <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop" aria-label="循环本句">循环</button>
+      <button type="button" class="secondary" data-act="shadow-start" data-text="${esc(line.text)}" data-lang="${langName}" data-piece="${esc(piece.id)}" data-line="${current}">▶ 播放</button>
+      <button type="button" class="shadow-mic${recording ? " recording" : ""}" data-act="record-toggle" data-id="${esc(piece.id)}" data-line="${current}" aria-label="录音">${recording ? "■ 停止" : "🎙"}</button>
+      ${rec ? `<button type="button" class="secondary" data-act="record-play" data-id="${esc(piece.id)}" data-line="${current}" aria-label="听我的录音">👂 听录音</button>` : ""}
+      <button type="button" class="secondary" data-act="listen-rate" aria-label="倍速">${ui.rate || 1}×</button>
+      <button type="button" class="${ui.hideZh ? "secondary" : "primary"}" data-act="listen-sub" aria-label="字幕开关">字幕</button>
+    </div>
+  </article>
+  ${others.length ? `<div class="shadow-list">${others.map((i) => `<button type="button" class="shadow-line" data-act="shadow-pick" data-i="${i}">${esc(allLines[i]?.text || "")}</button>`).join("")}</div>` : ""}
+  <p class="muted shadow-stats">🎧 已听 ${listened} 次 · 🎙 录了 ${recorded} 句 · ⭐ 收藏 ${favCount} 句</p>
   <div id="shadow-box">${ui.shadow.html || ""}</div>
-  <p class="muted shadow-tip">✦ ${langName === "ko" ? "注意连音、收音，以及敬语还是半语。" : "注意连读、弱读和重音。落后大约半拍再开口。"}</p>
-  <div class="bar"><button type="button" data-act="shadow-mode" data-mode="slow">放慢</button><button type="button" data-act="shadow-mode" data-mode="short">缩短</button><button type="button" data-act="shadow-mode" data-mode="repeat">先听完再跟</button><button type="button" data-act="shadow-mode" data-mode="rhythm">先抓节奏</button></div>`;
+  <p class="muted shadow-tip">✦ ${langName === "ko" ? "注意连音、收音，以及敬语还是半语。" : "注意连读、弱读和重音。落后大约半拍再开口。"}</p>`;
 }
 
 // ---- 复述 ----
@@ -849,7 +920,7 @@ function listenRetell(piece, lines, segments, prog) {
   }
   const rt = ui.retell;
   const support = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  const chatList = `<div class="chat-list">${rt.messages.map((m) => `<p class="${m.role === "user" ? "chat-user" : "chat-ai"}">${esc(m.text)}</p>`).join("")}</div>`;
+  const chatList = `<div class="chat-list">${rt.messages.map((m) => `<p class="${m.role === "user" ? "chat-user" : "chat-ai"}">${linkify(m.text, langName, { sentence: m.text })}</p>`).join("")}</div>`;
   return `<section class="retell">
     <p class="muted">正在复述第 ${seg + 1} 段 · <a href="#/listen/${esc(piece.id)}/practice?seg=${seg}&step=0">换一段</a></p>
     <div class="mode-picker" role="tablist" aria-label="复述方式">
