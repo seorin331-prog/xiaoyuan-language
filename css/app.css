@@ -429,3 +429,35 @@ body {
 
 .words-tabs { margin: 14px 0 4px; }
 .words-tabs a { text-decoration: none; }
+
+/* 词书 tab: two-column grid of compact book cards; the plan lives in a
+   bottom sheet (centered dialog on wide screens). The sheet markup is the
+   same on every viewport — only the CSS presentation switches. */
+.books-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (min-width: 900px) {
+  .books-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 1400px) {
+  .books-grid { grid-template-columns: repeat(4, 1fr); }
+}
+.book-card { cursor: pointer; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+.book-card .plan-head { flex-wrap: wrap; }
+.book-card .plan-head b { font-size: 15px; }
+.book-card .progress { margin: 4px 0; }
+.book-card .progress-top { margin: 0; }
+.book-sheet-bg { position: fixed; inset: 0; background: #14231c55; z-index: 15; display: grid; place-items: end center; }
+.book-sheet { position: relative; }
+.book-sheet-head { padding-right: 44px; }
+.book-sheet-head h2 { margin: 0 0 6px; font-size: 19px; }
+.book-plan-box { background: #fbf5e8; border-radius: 12px; padding: 12px; margin-top: 12px; }
+.book-plan-box .bar { margin: 8px 0; }
+.book-plan-box .bar:first-child { margin-top: 0; }
+.book-plan-box .bar:last-child { margin-bottom: 0; }
+.book-plan-label { flex: none; width: 64px; font-size: 13px; color: #6b5b49; }
+.book-plan-box input[type="date"] { border: 2px solid #F6C9D4; border-radius: 999px; background: #fffdf8; padding: 8px 12px; }
+.seg { display: flex; flex: 1; min-width: 0; background: #eeede6; border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { flex: 1; min-width: 0; border-radius: 999px; padding: 7px 0; background: transparent; color: #6b5b49; font-size: 13px; }
+.seg button.on { background: var(--green); color: #fff; font-weight: 600; }
+@media (min-width: 621px) {
+  .book-sheet-bg { place-items: center; }
+}
