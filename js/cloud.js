@@ -8,7 +8,7 @@
 // writes). Sync decisions live in the pure functions below (isEmptyState,
 // decideSync, validateEmail, validatePassword, translateAuthError,
 // syncStatusText) so they can be unit-tested without network or DOM.
-import { importData, localUpdatedAt, onSave, save, snapshotState, stashBackup, state } from "./store.js";
+import { importData, normalize, onSave, resetLocalRecord, save, snapshotState, stashBackup, state } from "./store.js";
 import { ui } from "./session.js";
 
 // Supabase project xiaoyuan-language. The anon key is public by design: it
@@ -70,24 +70,233 @@ export function mergeNickname(localNick, cloudNick, localNickAt = 0, cloudNickAt
 }
 
 // Decide what to do with a cloud row. cloudRow is null when the account has
-// never synced. Timestamps are ms since epoch (local) and an ISO string
-// (cloud updated_at). Returns { action: "push" | "pull" | "none", reason }.
-export function decideSync({ localEmpty, localUpdatedAt, cloudRow }) {
+// never synced. The two easy cases: no cloud row uploads the local record
+// (a guest's local progress migrates into a brand-new account), an empty
+// local record downloads the cloud copy. When BOTH sides have content the
+// records are MERGED (a union) — timestamps no longer decide which side
+// wins, so a guest's local progress is never wiped by an older or newer
+// cloud copy, and neither is the account's other-device progress.
+// Returns { action: "push" | "pull" | "merge", reason }.
+export function decideSync({ localEmpty, cloudRow }) {
   if (!cloudRow) return { action: "push", reason: "no-cloud-row" };
   if (localEmpty) return { action: "pull", reason: "local-empty" };
-  const cloudMs = Date.parse(cloudRow.updated_at || "") || 0;
-  if (cloudMs > localUpdatedAt) return { action: "pull", reason: "cloud-newer" };
-  if (localUpdatedAt > cloudMs) return { action: "push", reason: "local-newer" };
-  return { action: "none", reason: "in-sync" };
+  return { action: "merge", reason: "both-have-content" };
 }
 
-// Effective local freshness. Records saved before the timestamp key existed
-// have no stored time: a non-empty one is treated as "just now" so a first
-// login never clobbers real local progress with an older cloud copy.
-export function effectiveLocalUpdatedAt() {
-  const stored = localUpdatedAt();
-  if (stored > 0) return stored;
-  return isEmptyState(state) ? 0 : Date.now();
+// --- record merge ---------------------------------------------------------
+// Merge two progress records into their union. Pure: neither input is
+// mutated and the result is a fresh object. The merge is IDEMPOTENT —
+// merging the result with either side again changes nothing — because
+// every rule below is a union, a max/min, or an OR:
+//   - The local record is the base: this device's settings, device list,
+//     local user id and active language win. A cloud row must never
+//     overwrite this device's entry.
+//   - Learning is a union: diary days and checkins by day/date, lessons
+//     by id (step sets unioned, listen counts maxed), words by id
+//     (familiarity takes the higher side: streak/wrongCount maxed).
+//   - Counters take the MAX, never the sum — a sum would double-count on
+//     a second merge of the same records.
+//   - Where two edited copies of one thing conflict (a sentence note, an
+//     edited transcript, a retell history), the LOCAL copy wins — text
+//     cannot be merged, and the choice is documented at the rule.
+function maxOf(a, b) {
+  return Math.max(Number(a) || 0, Number(b) || 0);
+}
+
+function minDate(a, b) {
+  if (!a) return b || "";
+  if (!b) return a || "";
+  return a <= b ? a : b;
+}
+
+function unionList(a, b) {
+  return [...new Set([...(a || []), ...(b || [])])];
+}
+
+// Union of two arrays by a key: items only on one side are kept, items on
+// both sides are combined with merge(existing, incoming).
+function unionById(a, b, key, merge) {
+  const out = new Map();
+  for (const item of a || []) if (item) out.set(key(item), item);
+  for (const item of b || []) {
+    if (!item) continue;
+    const k = key(item);
+    if (out.has(k)) out.set(k, merge ? merge(out.get(k), item) : out.get(k));
+    else out.set(k, item);
+  }
+  return [...out.values()];
+}
+
+// Union of two keyed objects: keys only on one side are kept, shared keys
+// are combined with merge(localValue, cloudValue).
+function unionMap(a, b, merge) {
+  const out = { ...(a || {}) };
+  for (const [k, v] of Object.entries(b || {})) {
+    out[k] = k in out && merge ? merge(out[k], v) : v;
+  }
+  return out;
+}
+
+// Union of two append-only logs (practice / shadowing records, saved
+// sentences, collections): identical entries are kept once.
+function unionJson(a, b) {
+  const seen = new Set();
+  const out = [];
+  for (const item of [...(a || []), ...(b || [])]) {
+    const key = JSON.stringify(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function mergeWord(a, b) {
+  const streak = maxOf(a.streak, b.streak);
+  const lapses = maxOf(a.lapses, b.lapses);
+  const merged = {
+    ...a,
+    ...b,
+    streak,
+    wrongCount: maxOf(a.wrongCount, b.wrongCount),
+    lapses,
+    reviews: maxOf(a.reviews, b.reviews),
+    // The most recently reviewed side also supplies the last grade.
+    lastReviewed: String(a.lastReviewed || "") >= String(b.lastReviewed || "") ? a.lastReviewed || "" : b.lastReviewed || "",
+    lastGrade: String(a.lastReviewed || "") >= String(b.lastReviewed || "") ? a.lastGrade : b.lastGrade,
+    learnedDate: minDate(a.learnedDate, b.learnedDate),
+    created: minDate(a.created, b.created),
+    // Same rule as applyGrade: a word whose streak is 0 was last missed
+    // or never graded, so it is unstable; otherwise only repeated lapses
+    // keep it unstable.
+    unstable: streak === 0 ? true : lapses >= 2,
+  };
+  // Text fields: the local copy wins when it has content, else the cloud's.
+  for (const field of ["pos", "ipa", "meaning", "example", "exampleZh", "sourceSentence", "sourceLesson", "contextMeaning", "collocation", "synonym", "antonym", "bookId"]) {
+    if (String(a[field] || "").trim()) merged[field] = a[field];
+  }
+  return merged;
+}
+
+function mergeLesson(a, b) {
+  return {
+    ...a,
+    ...b,
+    steps: unionList(a.steps, b.steps),
+    replays: maxOf(a.replays, b.replays),
+    listens: maxOf(a.listens, b.listens),
+    reads: maxOf(a.reads, b.reads),
+    gistCorrect: maxOf(a.gistCorrect, b.gistCorrect),
+    gistTotal: maxOf(a.gistTotal, b.gistTotal),
+    resume: maxOf(a.resume, b.resume),
+    segSteps: unionMap(a.segSteps, b.segSteps, (x, y) => unionList(x, y)),
+    lineListens: unionMap(a.lineListens, b.lineListens, (x, y) => maxOf(x, y)),
+  };
+}
+
+function mergePlan(a, b) {
+  return {
+    ...a,
+    ...b,
+    daily: a.daily || b.daily,
+    targetDate: a.targetDate || b.targetDate,
+    nextIndex: maxOf(a.nextIndex, b.nextIndex),
+    days: unionMap(a.days, b.days, (x, y) => ({
+      learned: Boolean(x.learned || y.learned),
+      learnedCount: maxOf(x.learnedCount, y.learnedCount),
+      reviewed: Boolean(x.reviewed || y.reviewed),
+      reviewedCount: maxOf(x.reviewedCount, y.reviewedCount),
+    })),
+  };
+}
+
+export function mergeRecords(localRaw, cloudRaw) {
+  const local = normalize(localRaw && typeof localRaw === "object" ? localRaw : {});
+  // A cloud row that is not a version-2 record cannot be merged: treat it
+  // as absent, so the local record is uploaded as-is.
+  if (!cloudRaw || typeof cloudRaw !== "object" || cloudRaw.version !== 2) return JSON.parse(JSON.stringify(local));
+  const cloud = normalize(cloudRaw);
+  const out = JSON.parse(JSON.stringify(local));
+  // Nickname: the existing rule (a name set on one side wins over the
+  // default; when both sides set one, the more recently changed wins).
+  const nick = mergeNickname(local.user?.nickname, cloud.user?.nickname, local.user?.nicknameAt || 0, cloud.user?.nicknameAt || 0);
+  out.user.nickname = nick;
+  out.user.nicknameAt = nick === local.user?.nickname ? local.user?.nicknameAt || 0 : cloud.user?.nicknameAt || 0;
+  out.user.createdAt = Math.min(local.user?.createdAt || Date.now(), cloud.user?.createdAt || Date.now());
+  // Settings, devices, local user id, active language: local wins (base).
+  out.hangul = {
+    passed: Boolean(local.hangul?.passed || cloud.hangul?.passed),
+    best: maxOf(local.hangul?.best, cloud.hangul?.best),
+    attempts: maxOf(local.hangul?.attempts, cloud.hangul?.attempts),
+  };
+  out.diaryDays = unionMap(local.diaryDays, cloud.diaryDays, (a, b) => ({
+    steps: unionList(a.steps, b.steps),
+    missed: unionList(a.missed, b.missed),
+    revealed: Boolean(a.revealed || b.revealed),
+  }));
+  out.lessons = unionMap(local.lessons, cloud.lessons, mergeLesson);
+  for (const lang of ["ko", "en"]) {
+    out.words[lang] = unionById(local.words?.[lang], cloud.words?.[lang], (w) => w.id || `${lang}:${String(w.word || "").toLowerCase()}`, mergeWord);
+  }
+  out.plans = unionMap(local.plans, cloud.plans, mergePlan);
+  out.sentences = unionJson(local.sentences, cloud.sentences);
+  out.practiceRecords = unionJson(local.practiceRecords, cloud.practiceRecords);
+  out.shadowingRecords = unionJson(local.shadowingRecords, cloud.shadowingRecords);
+  out.checkins = unionById(local.checkins, cloud.checkins, (c) => c.date, (a) => a);
+  for (const key of ["studyMs", "passiveMs", "blindCorrect", "blindTotal", "shadowSum", "shadowN", "vocabReuse"]) {
+    out.stats[key] = maxOf(local.stats?.[key], cloud.stats?.[key]);
+  }
+  out.imports = unionById(local.imports, cloud.imports, (i) => i.id, (a, b) => (a.status === "ready" ? a : b.status === "ready" ? b : a));
+  out.collections = unionJson(local.collections, cloud.collections);
+  out.playlists = unionById(local.playlists, cloud.playlists, (p) => p.id, (a, b) => ({
+    ...a,
+    ...b,
+    title: a.title || b.title,
+    itemIds: unionList(a.itemIds, b.itemIds),
+    sleepMin: maxOf(a.sleepMin, b.sleepMin),
+  }));
+  out.tasks = unionById(local.tasks, cloud.tasks, (t) => t.id, (a) => a);
+  out.cafeDone = { ...(local.cafeDone || {}), ...(cloud.cafeDone || {}) };
+  // Edited transcripts and grammar guides: two edited copies cannot be
+  // merged line by line, so the local copy wins.
+  out.edits = unionMap(local.edits, cloud.edits, (a) => a);
+  out.grammarGuides = unionMap(local.grammarGuides, cloud.grammarGuides, (a) => a);
+  // Listen-flow caches: segmentations prefer the AI split over the local
+  // fallback, then the one with more segments; preview words union by
+  // word; explanations and notes keep the local copy on conflict.
+  out.listenSegs = unionMap(local.listenSegs, cloud.listenSegs, (a, b) => {
+    if (a.ai && !b.ai) return a;
+    if (b.ai && !a.ai) return b;
+    if ((b.segments?.length || 0) > (a.segments?.length || 0)) return b;
+    return a;
+  });
+  out.listenWords = unionMap(local.listenWords, cloud.listenWords, (a, b) => ({
+    words: unionById(a.words, b.words, (w) => w.word || JSON.stringify(w), (x) => x),
+    at: Math.max(a.at || 0, b.at || 0),
+  }));
+  out.listenExplain = unionMap(local.listenExplain, cloud.listenExplain, (a) => a);
+  out.listenPhrases = unionMap(local.listenPhrases, cloud.listenPhrases, (a, b) => {
+    const merged = {};
+    for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+      if (k === "at") merged.at = Math.max(a.at || 0, b.at || 0);
+      else if (k === "fallback") merged.fallback = Boolean(a.fallback && b.fallback);
+      else if (Array.isArray(a[k]) && Array.isArray(b[k])) merged[k] = unionById(a[k], b[k], (p) => p.text || JSON.stringify(p), (x) => x);
+      else merged[k] = a[k] ?? b[k];
+    }
+    return merged;
+  });
+  out.listenPhraseExplain = unionMap(local.listenPhraseExplain, cloud.listenPhraseExplain, (a) => a);
+  out.listenNotes = unionMap(local.listenNotes, cloud.listenNotes, (a) => a);
+  // Favourites and missed lines: a line marked on either side stays
+  // marked; the earlier mark time is kept.
+  for (const field of ["listenFavs", "listenMissed"]) {
+    out[field] = unionMap(local[field], cloud[field], (a, b) => ({ at: (a.at && b.at ? Math.min(a.at, b.at) : a.at || b.at || 0) }));
+  }
+  // Retell histories are whole conversations from different devices and
+  // cannot be interleaved: keep the longer one, local on a tie.
+  out.listenRetell = unionMap(local.listenRetell, cloud.listenRetell, (a, b) => ((b.messages?.length || 0) > (a.messages?.length || 0) ? b : a));
+  return out;
 }
 
 export function validateEmail(email) {
@@ -213,9 +422,11 @@ async function pushCloudRow(client, userId) {
   return now;
 }
 
-// Reconcile local and cloud records: the newer one wins. Pulling overwrites
-// local data, so the current local record is stashed under the backup key
-// first. Returns { ok, action } — action is "push" | "pull" | "none".
+// Reconcile local and cloud records. A pull still replaces the whole local
+// record, so the current local record is stashed under the backup key
+// first. A merge unions both records and pushes the result back, so both
+// sides end up the same. Returns { ok, action } — action is
+// "push" | "pull" | "merge".
 export async function reconcile() {
   if (!currentUser) return { ok: false, reason: "logged-out" };
   const client = await getClient();
@@ -228,7 +439,6 @@ export async function reconcile() {
     const row = await fetchCloudRow(client, currentUser.id);
     const decision = decideSync({
       localEmpty: isEmptyState(state),
-      localUpdatedAt: effectiveLocalUpdatedAt(),
       cloudRow: row,
     });
     if (decision.action === "pull") {
@@ -250,6 +460,16 @@ export async function reconcile() {
         if (kept === localNick) state.user.nicknameAt = localNickAt;
         save(); // uploads on the next push, so the cloud learns the name too
       }
+      setCloud({ status: "synced", lastSyncAt: Date.now(), message: "" });
+    } else if (decision.action === "merge") {
+      stashBackup();
+      const merged = mergeRecords(state, row.data);
+      // importData() saves locally, which would schedule a push of the
+      // merged record — skip that one round; the explicit push below
+      // uploads the merged record once.
+      suppressNextPush = true;
+      importData(merged);
+      await pushCloudRow(client, currentUser.id);
       setCloud({ status: "synced", lastSyncAt: Date.now(), message: "" });
     } else if (decision.action === "push") {
       await pushCloudRow(client, currentUser.id);
@@ -312,6 +532,7 @@ export async function signInAccount(email, password) {
 
 export async function signOutAccount() {
   const client = await getClient();
+  const wasLoggedIn = Boolean(currentUser);
   try {
     await client?.auth.signOut();
   } catch {
@@ -319,6 +540,15 @@ export async function signOutAccount() {
   }
   currentUser = null;
   clearTimeout(pushTimer);
+  if (wasLoggedIn) {
+    // The account's record stays in the cloud; this device keeps nothing
+    // of it, so the next account (or guest) on this device starts clean
+    // and cannot leak the previous account's progress into another
+    // account. resetLocalRecord() saves, which fires the push listener —
+    // but currentUser is already null, so schedulePush() returns early
+    // and the empty record is never uploaded.
+    resetLocalRecord();
+  }
   setCloud({ status: "logged-out", email: "", lastSyncAt: 0, message: "" });
   return { ok: true };
 }
