@@ -167,7 +167,7 @@ function planBookCard(book) {
   const plan = state.plans?.[book.id];
   const progress = planProgress(state, book.id, book.count);
   const doneToday = plan?.days?.[today]?.learned;
-  const left = remainingNewToday(plan, book.count);
+  const left = plan ? remainingNewToday(plan, book.count) : Infinity;
   const pct = book.count ? Math.round((progress.learned / book.count) * 100) : 0;
   const until = daysUntil(plan?.targetDate, today);
   return `<article class="card plan-card"><div class="plan-head"><b>${esc(book.title)}</b><span class="pill">${book.count} 个词</span></div>
