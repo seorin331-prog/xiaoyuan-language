@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { catalog } from "../content/index.js";
 import { annotate, decompose, linkComplete } from "../js/phonetics.js";
-import { dayUnlocked, lessonDone, recommendLesson, scheduleWord, streakFrom, weekCount } from "../js/progress.js";
+import { applyGrade, dayUnlocked, lessonDone, recommendLesson, streakFrom, weekCount } from "../js/progress.js";
 import { assessTtsQuota, publicError } from "../api/tts-quota.js";
 import { isTtsLatched, latchTts } from "../js/tts-guard.js";
 import { scene, xiaoyuan } from "../js/art.js";
@@ -88,27 +88,20 @@ test("linking marks explain every point", () => {
   for (const link of [...water, ...together, ...english]) assert.equal(linkComplete(link), true);
 });
 
-test("review intervals and lesson gates", () => {
-  // Ebbinghaus intervals [0, 1, 2, 4, 7, 15] days.
-  let word = { intervalIndex: -1, lapses: 0 };
-  word = scheduleWord(word, 2, "2026-01-01");
-  assert.equal(word.intervalIndex, 0);
-  assert.equal(word.due, "2026-01-01");
+test("grading tracks streak/wrongCount with no due dates, plus lesson gates", () => {
+  // Grading never schedules anything: no due date, no interval fields.
+  let word = { lapses: 0 };
+  word = applyGrade(word, 2, "2026-01-01");
+  assert.equal(word.due, undefined);
+  assert.equal(word.intervalIndex, undefined);
   assert.equal(word.streak, 1);
-  word = scheduleWord(word, 2, "2026-01-01");
-  assert.equal(word.intervalIndex, 1);
-  assert.equal(word.due, "2026-01-02");
+  assert.equal(word.lastReviewed, "2026-01-01");
+  word = applyGrade(word, 2, "2026-01-01");
   assert.equal(word.streak, 2);
-  word = scheduleWord(word, 2, "2026-01-02");
-  assert.equal(word.intervalIndex, 2);
-  assert.equal(word.due, "2026-01-04");
-  word = scheduleWord(word, 1, "2026-01-04");
-  assert.equal(word.due, "2026-01-05");
+  word = applyGrade(word, 1, "2026-01-04");
   assert.equal(word.unstable, true);
   assert.equal(word.streak, 0);
-  word = scheduleWord(word, 0, "2026-01-05");
-  assert.equal(word.intervalIndex, 0);
-  assert.equal(word.due, "2026-01-05");
+  word = applyGrade(word, 0, "2026-01-05");
   assert.equal(word.lapses, 1);
   assert.equal(word.wrongCount, 1);
   assert.equal(streakFrom(["2026-01-03", "2026-01-02", "2026-01-01"], "2026-01-03"), 3);
