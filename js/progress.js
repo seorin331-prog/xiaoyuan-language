@@ -63,7 +63,13 @@ export function isMastered(word) {
 }
 
 export function dayDone(state, day) {
-  return Boolean(state.diaryDays?.[day]?.completedAt);
+  const prog = state.diaryDays?.[day];
+  if (prog?.completedAt) return true;
+  // Repair for records whose completedAt was lost in an account merge:
+  // step 5 only ever enters a diary day's steps via finishDay (which
+  // also stamps completedAt), so all six steps present means the day
+  // was finished even when the timestamp is gone.
+  return diaryDone(prog);
 }
 
 export function dayUnlocked(state, day) {
@@ -74,7 +80,7 @@ export function dayUnlocked(state, day) {
 
 export function lessonDone(progress) {
   const steps = progress?.steps || [];
-  return [0, 1, 2].every((step) => steps.includes(step));
+  return [0, 1, 2, 3].every((step) => steps.includes(step));
 }
 
 export function diaryDone(progress) {
