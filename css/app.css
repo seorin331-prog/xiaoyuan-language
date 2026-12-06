@@ -695,3 +695,12 @@ body {
 .article-card p { margin: 0 0 8px; line-height: 1.7; }
 .article-card small { display: block; font-size: 11px; color: var(--muted); line-height: 1.6; }
 .article-card .secondary { display: inline-block; margin-top: 10px; white-space: nowrap; padding: 9px 12px; max-width: 100%; }
+
+/* 生成文章的附加块(2026-12-07):整篇中文翻译在文章下面,韩语再加本文语法。 */
+.story-zh { margin-top: 12px; }
+.story-zh h2, .story-grammar h2 { font-size: 16px; margin: 0 0 8px; }
+.story-zh p { margin: 6px 0; line-height: 1.8; }
+.story-grammar { margin-top: 12px; }
+.story-grammar-point { margin: 12px 0; }
+.story-grammar-point b { display: block; margin-bottom: 2px; }
+.story-grammar-point p { margin: 0; line-height: 1.7; }
