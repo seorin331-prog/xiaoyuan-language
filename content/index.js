@@ -1,4 +1,4 @@
-import { vowels, consonants, batchim, blends, spellingQuiz, passRate } from "./hangul.js";
+import { vowels, consonants, batchim, blends } from "./hangul.js";
 import { diary } from "./diary.js";
 import { lessons, dramas, podcasts, radios } from "./english.js";
 import { scenes, laterDays, grammarExtras, extraPack, readings, examBank } from "./more.js";
@@ -16,8 +16,6 @@ export const catalog = {
   consonants,
   batchim,
   blends,
-  spellingQuiz,
-  passRate,
   diary,
   dayTitles,
   lessons,
