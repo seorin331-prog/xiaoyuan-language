@@ -6,6 +6,7 @@ import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
 import { dayKey, esc } from "./util.js";
 import { ui } from "./session.js";
+import { ensureListenFlow } from "./listen-flow.js";
 import { render } from "./views.js";
 import { streakFrom, weekCount } from "./progress.js";
 
@@ -129,6 +130,8 @@ function bindMapSlider() {
 async function hydrate() {
   // Usage cheat-sheets generate in the background once per grammar id.
   ensureGrammarGuides();
+  // 听力页:后台补齐这一段的分段和预习词,补好了就重画一次。
+  if (await ensureListenFlow()) draw();
   const media = document.getElementById("media");
   if (!media?.dataset.media || media.src) return;
   try {
