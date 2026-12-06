@@ -27,6 +27,24 @@ test("checkin: finishing a diary step records today", async () => {
   }
 });
 
+test("checkin: re-completing an already-done diary step does not check in", async () => {
+  const before = exportData();
+  const locBefore = globalThis.location;
+  globalThis.location = { hash: "#/diary/1/0" };
+  try {
+    const incoming = JSON.parse(before);
+    incoming.diaryDays = { 1: { steps: [0] } };
+    importData(JSON.stringify(incoming));
+    assert.equal(hasCheckinToday(), false);
+    await dispatch("diary-next", { dataset: { day: "1", step: "0" } });
+    assert.equal(hasCheckinToday(), false);
+  } finally {
+    if (locBefore === undefined) delete globalThis.location;
+    else globalThis.location = locBefore;
+    importData(before);
+  }
+});
+
 test("checkin: finishing a learn batch records today", async () => {
   const before = exportData();
   const docBefore = globalThis.document;
