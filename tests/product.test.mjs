@@ -114,9 +114,11 @@ test("grading tracks streak/wrongCount with no due dates, plus lesson gates", ()
   assert.equal(dayUnlocked(state, 2), true);
   assert.equal(dayUnlocked(state, 8), false);
   assert.equal(catalog.lessons.length, 7);
+  // Listening is four steps now (0 预习 1 盲听 2 精听 3 跟读).
   assert.equal(lessonDone({ steps: [0, 1] }), false);
-  assert.equal(lessonDone({ steps: [0, 1, 2] }), true);
-  const lesson = recommendLesson(catalog.lessons, { [catalog.lessons[0].id]: { steps: [0, 1, 2] } });
+  assert.equal(lessonDone({ steps: [0, 1, 2] }), false);
+  assert.equal(lessonDone({ steps: [0, 1, 2, 3] }), true);
+  const lesson = recommendLesson(catalog.lessons, { [catalog.lessons[0].id]: { steps: [0, 1, 2, 3] } });
   assert.notEqual(lesson.cefr, "A1");
 });
 
