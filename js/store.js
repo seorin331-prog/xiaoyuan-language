@@ -70,6 +70,8 @@ function blank() {
     listenExplain: {},
     // 词组画线:每段材料每句最多 3 个重点短语(原文+中文意思),AI 一次挑完按段存。
     listenPhrases: {},
+    // 画线短语点开后的 AI 讲解,按“短语 + 所在句子”存,同一短语在不同句里各讲各的。
+    listenPhraseExplain: {},
     listenNotes: {},
     listenFavs: {},
     listenMissed: {},
@@ -167,6 +169,7 @@ function normalize(raw) {
   next.listenWords = raw.listenWords || {};
   next.listenExplain = raw.listenExplain || {};
   next.listenPhrases = raw.listenPhrases || {};
+  next.listenPhraseExplain = raw.listenPhraseExplain || {};
   next.listenNotes = raw.listenNotes || {};
   next.listenFavs = raw.listenFavs || {};
   next.listenMissed = raw.listenMissed || {};
