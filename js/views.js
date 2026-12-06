@@ -65,7 +65,7 @@ function weekKeys() {
 
 function home() {
   const ko = lang() === "ko";
-  const dayNo = Math.min(Math.max(nextOpenDay(), 1), 7);
+  const dayNo = Math.min(Math.max(nextOpenDay(), 1), 90);
   const day = catalog.diary[dayNo - 1];
   const lesson = recommendLesson(catalog.lessons, state.lessons);
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
@@ -80,8 +80,7 @@ function home() {
   return `<header class="greet"><div><div class="eyebrow">${ko ? `A LITTLE KOREAN · DAY ${String(dayNo).padStart(2, "0")}` : "REAL ENGLISH · LISTEN & LEARN"}</div>
     <h1 class="title">${ko ? "早上好，小源" : "今天想听点什么？"}</h1>
     <p class="sub">${ko ? "跟着小源在澄桥生活 90 天，每天学会一句能用的话。" : "从你感兴趣的内容出发，听懂一句，再把它练会。"}</p></div><div class="greet-avatar">${xiaoyuan(face)}</div></header>
-    ${ko ? mapCells() : ""}
-    <section class="hero"><div class="hero-copy"><span class="pill">${ko ? "今日任务 · 约 20 分钟" : "今日精听 · LS100 四步"}</span><h2>${ko ? `小源的韩语日记 · Day ${dayNo}` : `${lesson.title} · ${lesson.cefr}`}</h2><p>${ko ? `${day.title} · ${day.scene}` : "先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。"}</p><a class="primary hero-cta" href="${href}">${action}</a></div><div class="hero-art">${scene(ko ? "diary" : "cup", dayNo)}</div></section>
+    ${ko ? `<section class="card today-diary"><div class="today-diary-copy"><span class="pill">今日日记 · 第 ${dayNo} 天 · 约 ${day.minutes} 分钟</span><h2>${esc(day.title)}</h2><p>${esc(day.scene)}</p><p class="muted">已完成 ${(state.diaryDays[dayNo]?.steps || []).length}/6 步 · TOPIK ${day.level} 级</p></div><a class="primary" href="#/diary/${dayNo}/0">开始今天的六步 →</a></section>` : `<section class="hero"><div class="hero-copy"><span class="pill">今日精听 · LS100 四步</span><h2>${lesson.title} · ${lesson.cefr}</h2><p>先预习词汇，再盲听、精听和跟读。使用原创示例，或导入自己的真实材料。</p><a class="primary hero-cta" href="${href}">${action}</a></div><div class="hero-art">${scene("cup", dayNo)}</div></section>`}
     ${todayTaskCard()}
     <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/90 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
