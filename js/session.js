@@ -58,5 +58,5 @@ export const ui = {
   sentenceSheet: null,
   recordings: {},
   recording: null,
-  retell: { mode: "voice", messages: [], busy: false, listening: false, menuOpen: false, piece: "" },
+  retell: { messages: [], busy: false, listening: false, transcribing: false, recording: null, recordTimer: null, menuOpen: false, piece: "" },
 };
