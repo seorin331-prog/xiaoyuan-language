@@ -4,6 +4,8 @@ export const ui = {
   loop: false,
   index: 0,
   piece: "",
+  // Diary step-2 player: subtitle tools hidden behind 更多.
+  playerMore: false,
   missedLine: -1,
   notice: "",
   mood: "happy",
