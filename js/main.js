@@ -59,7 +59,7 @@ function ensureShell() {
 function paintChrome() {
   const ko = state.activeLang !== "en";
   const items = ko
-    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["hangul", "가", "韩语40音"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的生词本"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]]
+    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的生词本"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]]
     : [["", "⌂", "今日首页"], ["library", "◖", "听力内容库"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的词句"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]];
   const current = route().parts[0] || "";
   document.getElementById("nav-label").textContent = ko ? "韩语 · 小源的90天日记" : "英语 · 用真实内容精听";
