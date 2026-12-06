@@ -484,7 +484,6 @@ body {
 .listen-tabs { position: sticky; top: 0; z-index: 6; display: flex; gap: 8px; margin: 16px 0; padding: 6px; background: var(--paper); border-radius: 999px; }
 .listen-tabs a { flex: 1; min-width: 0; text-align: center; text-decoration: none; color: #687168; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 10px 4px; font-size: 13px; font-weight: 600; }
 .listen-tabs a.active { background: var(--green); color: #fff; border-color: transparent; }
-.listen-side { margin-top: 16px; }
 
 /* 转录 */
 .seg-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
