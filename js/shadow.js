@@ -75,6 +75,11 @@ function recognize(lang, ms) {
   });
 }
 
+// 复述语音对话用的语音识别:和跟读同一套,只是超时更长,供复述调用。
+export function recognizeSpeech(lang, ms = 15000) {
+  return recognize(lang, ms);
+}
+
 export function renderScore(expected, said, seconds = 0) {
   const score = scoreUtterance(expected, said, { seconds });
   const pills = score.words.map((word) => `<span class="pill ${word.status}">${word.text} · ${label(word.status)}${word.heard ? `（听到 ${word.heard}）` : ""}</span>`).join(" ");
