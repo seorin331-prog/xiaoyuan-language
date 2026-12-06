@@ -10,6 +10,33 @@ let hold = false;
 let onQuota = () => {};
 const cache = new Map();
 
+// 卡拉 OK:读到哪个词的估算,靠播放进度推;timeupdate 到一次就推一次。
+let timeupdateHandler = null;
+export function setTimeupdateHandler(fn) {
+  timeupdateHandler = fn;
+}
+
+// 正在播的那路音频的位置。media 是原音频(有时间戳),tts 是合成语音。
+export function playbackPosition() {
+  if (current && !current.paused) return { kind: "tts", currentTime: current.currentTime, duration: current.duration };
+  const media = lessonMedia();
+  if (media && !media.paused) return { kind: "media", currentTime: media.currentTime, duration: media.duration };
+  return null;
+}
+
+// 正在播的那句原文(合成语音才有):跟读高亮拿它对一下,免得单词发音
+// 也去亮正文里的词。
+let currentText = "";
+export function playbackText() {
+  return currentText;
+}
+
+// 卡拉 OK 的亮词只在播的时候有,停了/播完了就清掉。
+function clearWordNow() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll(".word-now").forEach((b) => b.classList.remove("word-now"));
+}
+
 // 手机上语音要在点的那一下里先解锁:只用一个 Audio 元素,第一次点的时候
 // 在手势里放一段无声,之后再播(哪怕是异步取回来的音频)也不会被拦。
 let player = null;
@@ -74,7 +101,9 @@ export function stopAudio() {
   const media = lessonMedia();
   if (media && !media.paused) media.pause();
   if (globalThis.speechSynthesis) speechSynthesis.cancel();
+  currentText = "";
   syncMainButton("▶");
+  clearWordNow();
 }
 
 export function togglePause() {
@@ -130,9 +159,11 @@ async function speakRaw(text, lang, rate, my) {
   try {
     const url = await cachedUrl(clean, lang);
     if (my !== token) return { played: false, stopped: true };
+    currentText = clean;
     await playUrl(url, rate, my);
     return { played: true };
   } catch (error) {
+    currentText = "";
     if (error?.quota || isTtsLatched(box)) {
       onQuota();
       return { played: false, quota: true };
@@ -188,10 +219,13 @@ function playUrl(url, rate, my) {
       if (settled) return;
       settled = true;
       if (current === audio) current = null;
+      currentText = "";
       syncMainButton("▶");
+      clearWordNow();
       resolve();
     };
     audio.onended = finish;
+    audio.ontimeupdate = () => { timeupdateHandler?.(); };
     audio.onpause = () => {
       if (hold && my === token && !audio.ended) return;
       if (my !== token || audio.ended || audio.currentTime > 0.05) finish();
@@ -216,10 +250,11 @@ function browserSpeak(text, lang, rate, my) {
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang === "ko" ? "ko-KR" : lang === "zh" ? "zh-CN" : "en-US";
     utter.rate = Math.max(0.7, Math.min(Number(rate) || 1, 1.3));
-    const timer = setTimeout(() => { try { speechSynthesis.cancel(); } catch { /* ignore */ } resolve(); }, Math.min(8000, 700 + text.length * 70));
-    const done = () => { clearTimeout(timer); syncMainButton("▶"); resolve(); };
+    const timer = setTimeout(() => { try { speechSynthesis.cancel(); } catch { /* ignore */ } currentText = ""; resolve(); }, Math.min(8000, 700 + text.length * 70));
+    const done = () => { clearTimeout(timer); currentText = ""; syncMainButton("▶"); resolve(); };
     utter.onend = done;
     utter.onerror = done;
+    currentText = text;
     speechSynthesis.speak(utter);
     syncMainButton("⏸");
   });
