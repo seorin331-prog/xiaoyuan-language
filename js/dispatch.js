@@ -239,6 +239,7 @@ async function run(act, el) {
   }
   if (act === "listen-loop") { ui.loop = !ui.loop; return render(); }
   if (act === "listen-back") return scrollToCurrentLine();
+  if (act === "goto-segment") return gotoSegment(el);
   if (act === "listen-seg-btn") return openProgressSheet(el);
   if (act === "listen-missed") return markMissed(el);
   if (act === "preview-prev") { ui.previewIdx = Math.max(0, ui.previewIdx - 1); return render(); }
@@ -1468,6 +1469,20 @@ function cycleRate(el) {
   ui.rate = next;
   setRate(next);
   render();
+}
+
+// 转录页顶上的分段片:不跳去练习页,就在本页滚到那一段的第一句,
+// 当前句也跟过去,播放条和绿色高亮都跟着走。不自动播,想听再点一句。
+function gotoSegment(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const seg = Math.max(0, Number(el.dataset.seg) || 0);
+  const lines = state.edits[piece.id] || piece.lines || [];
+  const group = getSegments(piece.id, lines)[seg] || [];
+  ui.listenSeg = seg;
+  ui.index = group.length ? group[0] : 0;
+  render();
+  scrollToCurrentLine();
 }
 
 function scrollToCurrentLine() {
