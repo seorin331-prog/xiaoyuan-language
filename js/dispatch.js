@@ -303,17 +303,20 @@ async function run(act, el) {
     const result = act === "cloud-signup" ? await signUpAccount(email, password) : await signInAccount(email, password);
     if (!result.ok) { ui.cloud.message = result.message || "登录失败，请再试一次。"; toast(ui.cloud.message); return render(); }
     const sync = await reconcile();
-    toast(sync.ok ? (act === "cloud-signup" ? "注册成功，已登录，记录已同步。" : "登录成功，记录已同步。") : "已登录，但这次没能同步，学习记录还保存在这台设备。");
+    if (!sync.ok) toast("已登录，但这次没能同步，学习记录还保存在这台设备。");
+    else if (sync.action === "merge") toast(act === "cloud-signup" ? "注册成功，已登录，本地记录已并进账号。" : "登录成功，本地记录已并进账号。");
+    else toast(act === "cloud-signup" ? "注册成功，已登录，记录已同步。" : "登录成功，记录已同步。");
     return render();
   }
   if (act === "cloud-signout") {
     await signOutAccount();
-    toast("已退出登录，学习记录还保存在这台设备。");
+    ui.nickDraft = null;
+    toast("已退出登录，账号的记录保存在云端，这台设备上已清空。");
     return render();
   }
   if (act === "cloud-sync") {
     const sync = await reconcile();
-    toast(sync.ok ? "已同步到最新。" : "这次没能同步，学习记录还保存在这台设备。");
+    toast(sync.ok ? (sync.action === "merge" ? "本地和云端记录已合并同步。" : "已同步到最新。") : "这次没能同步，学习记录还保存在这台设备。");
     return render();
   }
   if (act === "word-filter") {
