@@ -3,8 +3,6 @@ import { state } from "./store.js";
 import { getPhrases } from "./listen-flow.js";
 import { esc, linkify } from "./util.js";
 
-const linkStore = new Map();
-
 // 字幕设置(4b):原文/翻译各是 显示 | 单击显示 | 不显示。
 // 单击显示:那句被点开才露出来(点的时候还会读那句);不显示:永远不露。
 // 盲听那步自己藏字,不受这个管。
@@ -13,14 +11,6 @@ export function subHidden(kind, pieceId, index) {
   if (mode === "hide") return true;
   if (mode === "tap" && !ui.revealed?.has(`${pieceId}:${index}`)) return true;
   return false;
-}
-
-export function rememberLinks(id, links) {
-  linkStore.set(id, links);
-}
-
-export function linksFor(piece, line) {
-  return linkStore.get(`${piece}:${line}`) || [];
 }
 
 export function page(eyebrow, title, body) {
