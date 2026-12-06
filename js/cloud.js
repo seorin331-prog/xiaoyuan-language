@@ -230,11 +230,19 @@ export function mergeRecords(localRaw, cloudRaw) {
     best: maxOf(local.hangul?.best, cloud.hangul?.best),
     attempts: maxOf(local.hangul?.attempts, cloud.hangul?.attempts),
   };
-  out.diaryDays = unionMap(local.diaryDays, cloud.diaryDays, (a, b) => ({
-    steps: unionList(a.steps, b.steps),
-    missed: unionList(a.missed, b.missed),
-    revealed: Boolean(a.revealed || b.revealed),
-  }));
+  out.diaryDays = unionMap(local.diaryDays, cloud.diaryDays, (a, b) => {
+    const merged = {
+      steps: unionList(a.steps, b.steps),
+      missed: unionList(a.missed, b.missed),
+      revealed: Boolean(a.revealed || b.revealed),
+    };
+    // completedAt is the day's finished mark (dayDone reads it): keep the
+    // earlier completion date, or whichever side has one. When neither
+    // side finished the day the key stays absent.
+    const completedAt = minDate(a.completedAt, b.completedAt);
+    if (completedAt) merged.completedAt = completedAt;
+    return merged;
+  });
   out.lessons = unionMap(local.lessons, cloud.lessons, mergeLesson);
   for (const lang of ["ko", "en"]) {
     out.words[lang] = unionById(local.words?.[lang], cloud.words?.[lang], (w) => w.id || `${lang}:${String(w.word || "").toLowerCase()}`, mergeWord);
