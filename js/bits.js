@@ -36,7 +36,7 @@ export function bar(done, total) {
   return `<div class="meter"><span style="width:${width}%"></span></div><p class="muted">${done} / ${total}</p>`;
 }
 
-export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false, base = 0, segPlay = false, detailMode = false, missed = null }) {
+export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false, base = 0, segPlay = false, detailMode = false, missed = null, hideControls = false }) {
   ui.piece = id || "";
   // cap 只剩一个意思:盲听就 "off"(整行字都藏着),不盲听就按字幕设置来。
   const cap = hideText ? "off" : "bi";
@@ -54,7 +54,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
       <button type="button" class="secondary" data-act="resegment">AI 重新分句</button>`;
   return `<section class="player" id="player" data-piece="${esc(id)}" data-lang="${lang}">
-    <div class="bar player-controls">
+    ${hideControls ? "" : `<div class="bar player-controls">
       <button type="button" class="primary" data-act="${segPlay ? "play-seg" : "play-all"}">播放</button>
       <button type="button" class="secondary" data-act="pause">暂停</button>
       ${blind ? "" : `<button type="button" class="secondary" data-act="stop">停止</button>`}
@@ -63,7 +63,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       <label>语速<select data-act="rate">${[0.75, 1, 1.25].map((rate) => `<option value="${rate}" ${Number(ui.rate) === rate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
       ${blind ? "" : `<button type="button" class="secondary" data-act="subtitle-settings">字幕</button>`}
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
-    </div>
+    </div>`}
     ${media}
     ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, base + index, lang, manuals, cap, showLinks, detailMode, missed)).join("")}</div>`}
     <div class="bar">
