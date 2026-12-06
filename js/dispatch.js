@@ -14,7 +14,7 @@ import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, ope
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
-import { buildChoices, dueReviewWords, ensurePlan, meaningPool, nextLearnRound, planDay, reviewQuizKind } from "./study-plan.js";
+import { buildChoices, dueReviewWords, ensurePlan, filterWordList, meaningPool, nextLearnRound, planDay, reviewQuizKind } from "./study-plan.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
 import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
@@ -148,7 +148,7 @@ async function run(act, el) {
   if (act === "missed") return replaySlow(el);
   if (act === "remove-word") {
     removeWord(el.dataset.lang || state.activeLang, el.dataset.word);
-    toast(`已从生词本移除「${el.dataset.word}」`);
+    toast(`已从词库移除「${el.dataset.word}」`);
     closeSheet();
     return render();
   }
@@ -202,7 +202,12 @@ async function run(act, el) {
   if (act === "cefr") return analyzeCefr(el.dataset.id);
   if (act === "add-collection") return addCollection();
   if (act === "toggle-collection") return toggleCollection(el);
-  if (act === "subscribe") return subscribe(el.dataset.id);
+  if (act === "word-filter") {
+    ui.wordFilter = el.dataset.filter || "all";
+    document.querySelectorAll("[data-act='word-filter']").forEach((chip) => chip.classList.toggle("on", chip.dataset.filter === ui.wordFilter));
+    applyWordFilters();
+    return;
+  }
   if (act === "filter-words") return filterWords(el.value);
   if (act === "wordbook-retry") { resetWordbookLoad(el.dataset.id); return render(); }
   if (act === "generate-story") return generateStory();
@@ -220,7 +225,7 @@ async function run(act, el) {
       prog.missed = Array.from(new Set([...(prog.missed || []), ...ui.shadow.hard]));
     }
     save();
-    toast("读错和漏掉的词已收入生词本");
+    toast("读错和漏掉的词已收入词库");
   }
 }
 
@@ -229,7 +234,7 @@ async function generateStory() {
   const type = document.getElementById("storyType")?.value || "日常故事";
   const level = document.getElementById("storyLevel")?.value || (lang === "ko" ? "TOPIK 1" : "A1 入门");
   const words = (document.getElementById("storyWords")?.value || "").split(/[,，、\s]+/).map((word) => word.trim()).filter(Boolean);
-  if (!words.length) return toast("先输入或从生词本带入想练习的词汇");
+  if (!words.length) return toast("先输入或从词库带入想练习的词汇");
   ui.story = { text: "", words, lang, type, level, status: "正在按所选等级生成原创文章…" };
   render();
   try {
@@ -314,7 +319,7 @@ function saveKnown(el) {
   el.dataset.act = "remove-word";
   el.dataset.lang = lang;
   el.textContent = "已收藏 · 移除";
-  toast("已收入生词本");
+  toast("已收入词库");
   popSticker("已收藏");
 }
 
@@ -324,7 +329,7 @@ function missWord(el) {
   if (!prog.missed.includes(el.dataset.word)) prog.missed.push(el.dataset.word);
   saveKnown(el);
   save();
-  ui.notice = `「${el.dataset.word}」已放入生词本，今天会复习。`;
+  ui.notice = `「${el.dataset.word}」已放入词库，今天会复习。`;
   toast(ui.notice);
   render();
 }
@@ -606,7 +611,7 @@ async function printVocab() {
   const status = document.getElementById("pdf-status");
   const button = document.querySelector("[data-act=print-vocab]");
   if (!list.length) {
-    const message = "生词本还是空的。先在课文里点一个词，再导出。";
+    const message = "词库还是空的。先在课文里点一个词，再导出。";
     if (status) status.textContent = message;
     toast(message);
     return;
@@ -680,7 +685,7 @@ async function endChat(id) {
   render();
   try {
     const transcript = ui.chat.map((item) => item.text).join("\n");
-    const answer = await askAI(`根据这段韩语练习给简体中文批改。先给一句更自然的说法，再指出一个问题，最后用“词：韩语|中文”列出最多 3 个可收入生词本的词。场景：${scene?.title}。\n${transcript}`, 700);
+    const answer = await askAI(`根据这段韩语练习给简体中文批改。先给一句更自然的说法，再指出一个问题，最后用“词：韩语|中文”列出最多 3 个可收入词库的词。场景：${scene?.title}。\n${transcript}`, 700);
     const words = [...answer.matchAll(/词[:：]\s*([^|\n]+)\|([^\n]+)/g)].map((match) => ({ word: match[1].trim(), meaning: match[2].trim() }));
     ui.chat.push({ role: "bot", text: answer, words });
     state.cafeDone[id] = true;
@@ -1065,8 +1070,6 @@ async function saveImport() {
     const ok = settled.filter((r) => r.status === "fulfilled").map((r) => r.value);
     if (!ok.length) {
       const error = settled.find((r) => r.status === "rejected")?.reason || new Error("没有抓到字幕。");
-      state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: "YouTube", status: "not_connected", reason: error.message });
-      save();
       if (status) status.textContent = error.message;
       toast(error.message);
       render();
@@ -1131,7 +1134,6 @@ async function saveImport() {
       itemStatus = linked.status;
       reason = linked.reason;
     }
-    state.subscriptions.unshift({ id: uid("sub"), title: url, url, provider: linked.provider, status: linked.status, reason: linked.reason });
   }
   const title = media?.name || textFile?.name || image?.name || "粘贴的材料";
   if (media && lines.length) {
@@ -1238,9 +1240,28 @@ export function onGrammarInput(value) {
   if (list) list.innerHTML = grammarListHtml();
 }
 
-function filterWords(value) {
-  const query = value.toLowerCase();
-  document.querySelectorAll("#word-list .card").forEach((card) => { card.hidden = query && !card.dataset.text.toLowerCase().includes(query); });
+function filterWords() {
+  applyWordFilters();
+}
+
+// 词库 tab: search box + filter chips hide/show cards in place, so typing
+// never loses focus and no re-render is needed. The chip filter only
+// applies to cards carrying data-fam (the hub list); wordbook cards have
+// none and are only search-filtered. Exported so main.js can re-apply a
+// persisted chip filter after every re-render.
+export function applyWordFilters() {
+  const query = (document.getElementById("word-search")?.value || "").toLowerCase();
+  const filter = ui.wordFilter || "all";
+  const allowed = filter === "all" ? null : new Set(filterWordList(state.words?.[state.activeLang] || [], filter).map((word) => word.id));
+  document.querySelectorAll("#word-list .card").forEach((card) => {
+    const textOk = !query || (card.dataset.text || "").toLowerCase().includes(query);
+    let filterOk = true;
+    if (allowed && card.dataset.fam) {
+      const key = `${card.dataset.lang || state.activeLang}:${(card.dataset.word || "").toLowerCase()}`;
+      filterOk = allowed.has(key);
+    }
+    card.hidden = !(textOk && filterOk);
+  });
 }
 
 function addCollection() {
@@ -1257,15 +1278,6 @@ function toggleCollection(el) {
   const item = el.dataset.item;
   collection.itemIds = collection.itemIds.includes(item) ? collection.itemIds.filter((id) => id !== item) : [...collection.itemIds, item];
   save();
-}
-
-function subscribe(id) {
-  const piece = loadPiece(id);
-  if (!piece) return;
-  state.subscriptions.unshift({ id: uid("sub"), title: piece.show || piece.title, status: "ready", reason: "站内来源，可以直接学习。", itemId: id });
-  save();
-  toast("已订阅。站内节目会留在导入页。");
-  render();
 }
 
 function startExtensive() {
