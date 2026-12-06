@@ -53,6 +53,8 @@ export const ui = {
   previewIdx: 0,
   blindReveal: -1,
   hideZh: false,
+  // 字幕“单击显示”时被点开过的句子("pieceId:index"),再打开还露着。
+  revealed: new Set(),
   sentenceSheet: null,
   recordings: {},
   recording: null,
