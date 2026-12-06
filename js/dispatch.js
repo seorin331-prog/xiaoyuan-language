@@ -247,7 +247,7 @@ async function run(act, el) {
     revealLine(el);
     return openSentenceDetail(el);
   }
-  if (act === "phrase") return openPhrase({ phrase: el.dataset.phrase || "", meaning: el.dataset.meaning || "", note: el.dataset.note || "", lang: el.dataset.lang || "en" });
+  if (act === "phrase") return openPhrase({ phrase: el.dataset.phrase || "", meaning: el.dataset.meaning || "", note: el.dataset.note || "", lang: el.dataset.lang || "en", sentence: el.dataset.sentence || "", zh: el.dataset.zh || "" });
   if (act === "sentence-ask") return askSentenceQuestion(el);
   if (act === "sentence-ask-custom") return askSentenceCustom(el);
   if (act === "sentence-ask-focus") {
