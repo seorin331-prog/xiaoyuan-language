@@ -1,6 +1,6 @@
 import { idbGet } from "./idb.js";
 import { setQuotaHandler } from "./audio.js";
-import { dispatch, onChange, onGrammarInput, setRenderer } from "./dispatch.js";
+import { applyWordFilters, dispatch, onChange, onGrammarInput, setRenderer } from "./dispatch.js";
 import { openQuota, closeSheet } from "./sheets.js";
 import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
@@ -24,12 +24,13 @@ function route() {
 function crumb(name) {
   return {
     "": "今日首页",
-    study: "背词计划",
+    study: "我的单词",
+    words: "我的单词",
     modules: "学习模块",
     learn: "今天的新词",
     hangul: "韩语40音",
     diary: "小源的韩语日记",
-    vocab: "我的生词本",
+    vocab: "我的单词",
     review: "间隔复习",
     library: "英语听力内容库",
     import: "导入资料",
@@ -59,11 +60,11 @@ function ensureShell() {
 function paintChrome() {
   const ko = state.activeLang !== "en";
   const items = ko
-    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的生词本"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]]
-    : [["", "⌂", "今日首页"], ["library", "◖", "听力内容库"], ["study", "✎", "背词计划"], ["import", "⇧", "导入资料"], ["vocab", "♡", "我的词句"], ["review", "↻", "间隔复习"], ["modules", "✦", "学习模块"]];
+    ? [["", "⌂", "今日首页"], ["diary", "▤", "小源的韩语日记"], ["words", "♡", "我的单词"], ["import", "⇧", "导入资料"], ["modules", "✦", "学习模块"]]
+    : [["", "⌂", "今日首页"], ["library", "◖", "听力内容库"], ["words", "♡", "我的单词"], ["import", "⇧", "导入资料"], ["modules", "✦", "学习模块"]];
   const current = route().parts[0] || "";
   document.getElementById("nav-label").textContent = ko ? "韩语 · 小源的90天日记" : "英语 · 用真实内容精听";
-  document.getElementById("nav").innerHTML = items.map(([id, icon, label]) => `<button type="button" data-go="#/${id}" class="${current === id || (id === "study" && current === "learn") ? "active" : ""}"><span class="ico">${icon}</span><span class="label">${label}</span></button>`).join("");
+  document.getElementById("nav").innerHTML = items.map(([id, icon, label]) => `<button type="button" data-go="#/${id}" class="${current === id || (id === "words" && ["words", "study", "vocab", "review", "learn"].includes(current)) ? "active" : ""}"><span class="ico">${icon}</span><span class="label">${label}</span></button>`).join("");
   document.querySelectorAll("[data-set-lang]").forEach((button) => button.classList.toggle("on", button.dataset.setLang === state.activeLang));
   const dates = state.checkins.map((item) => item.date);
   const today = dayKey();
@@ -82,6 +83,7 @@ function draw() {
   }
   hydrate();
   bindMapSlider();
+  applyWordFilters();
 }
 
 function bindMapSlider() {
