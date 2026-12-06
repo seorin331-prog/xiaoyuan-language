@@ -1,7 +1,7 @@
 // 听点点式听力训练的逻辑:分段、预习词、句子讲解、复述。
 // 纯逻辑 + AI 调用,不直接碰 DOM(录音除外,有浏览器保护),所以可以在
 // Node 测试里直接跑。页面渲染在 js/views.js,动作在 js/dispatch.js。
-import { askAI } from "./api.js";
+import { askAI, translateLines } from "./api.js";
 import { pieceById } from "../content/index.js";
 import { markStep, save, state } from "./store.js";
 
@@ -273,6 +273,66 @@ export function sentenceAskPrompt(lang, line, question) {
   return `学习者正在学下面这句${langName},他问:${question}\n句子:${line.text || ""}${line.zh ? `\n中文:${line.zh}` : ""}\n用简体中文回答,3 句话以内,不要加寒暄。`;
 }
 
+// ---- 词组画线(转录/精听里的重点短语,彩色下划线) ----
+// 优先用句子讲解里的重点表达(精听时已经讲过的),没有才整段一次挑出来,
+// 按段存在 state.listenPhrases 里,每句最多 3 个。
+
+export function phrasesPrompt(lang, lines) {
+  const langName = lang === "ko" ? "韩语" : "英语";
+  const body = (lines || []).map((line, i) => `${i}. ${line.text || ""}`).join("\n");
+  return `下面是一段${langName}的逐句文字稿。给每句挑最多 3 个最值得记的短语/词组(成语、固定搭配、动词短语、常用句型),只挑真正值得记的,不要每句都凑满,没有就空着。只返回 JSON 数组,不要加任何解释,每项 {line(第几句,从 0 数), text(短语原文,照抄句里的写法), meaning(简体中文意思,一句话)}。\n${body}`;
+}
+
+export function parsePhrases(text, lineCount) {
+  let data = null;
+  try {
+    data = JSON.parse(String(text || "").replace(/```json|```/g, "").trim());
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(data)) return null;
+  const out = {};
+  for (const item of data) {
+    const line = Number(item?.line);
+    const phrase = String(item?.text || "").trim();
+    const meaning = String(item?.meaning || "").trim();
+    if (!Number.isInteger(line) || line < 0 || line >= lineCount || !phrase || !meaning) continue;
+    out[line] = out[line] || [];
+    if (out[line].length >= 3) continue;
+    if (out[line].some((p) => p.text === phrase)) continue;
+    out[line].push({ text: phrase, meaning });
+  }
+  return out;
+}
+
+export function getPhrases(pieceId, lineIdx) {
+  const detail = state.listenExplain?.[lineKey(pieceId, lineIdx)];
+  if (detail?.expressions?.length) return detail.expressions.slice(0, 3).map((e) => ({ text: e.text, meaning: e.meaning, note: e.note || "" }));
+  return (state.listenPhrases?.[pieceId]?.[lineIdx] || []).slice(0, 3);
+}
+
+const phrasesInFlight = new Set();
+const phrasesFailed = new Set();
+
+export async function ensurePhrases(pieceId, lines, lang) {
+  if (typeof document === "undefined" || !(lines || []).length) return false;
+  if (state.listenPhrases?.[pieceId] || phrasesInFlight.has(pieceId) || phrasesFailed.has(pieceId)) return false;
+  phrasesInFlight.add(pieceId);
+  try {
+    const answer = await askAI(phrasesPrompt(lang, lines), 1200);
+    const parsed = parsePhrases(answer, lines.length);
+    if (!parsed) { phrasesFailed.add(pieceId); return false; }
+    state.listenPhrases[pieceId] = { ...parsed, at: Date.now() };
+    save();
+    return true;
+  } catch {
+    phrasesFailed.add(pieceId);
+    return false;
+  } finally {
+    phrasesInFlight.delete(pieceId);
+  }
+}
+
 // ---- 复述 ----
 
 export const RETELL_OPENER = "先说一件你还记得的。想不起来就说「不记得了」。";
@@ -327,6 +387,38 @@ export async function startRecording() {
 
 // 当前在听力页时,补齐这一段的分段和预习词。返回 true 表示缓存变了,
 // 调用方重画一次即可;缓存没变就返回 false,不会循环重画。
+// ---- 中文翻译自动补 ----
+// 打开一段材料时,缺中文的行在后台用 AI 补齐,存进 state.edits,下次直接看,
+// 用户不用点任何按钮。每段只补一遍:补完就有了;一次全失败的,本会话不再试
+// (刷新页面会再试一次)。只翻缺的行,已有的不动。
+const translating = new Set();
+const translateFailed = new Set();
+
+export async function ensureTranslations(pieceId, lines, lang) {
+  if (typeof document === "undefined" || !(lines || []).length) return false;
+  if (translating.has(pieceId) || translateFailed.has(pieceId)) return false;
+  const missing = lines.filter((line) => !(line.zh || "").trim() && (line.text || "").trim());
+  if (!missing.length) return false;
+  // 先把原文拷一份进 state.edits 再翻,别动原稿。
+  if (!state.edits[pieceId]) state.edits[pieceId] = lines.map((line) => ({ ...line }));
+  const editable = state.edits[pieceId];
+  translating.add(pieceId);
+  try {
+    const result = await translateLines(editable, lang);
+    if (result.translated > 0) {
+      save();
+      return true;
+    }
+    translateFailed.add(pieceId);
+    return false;
+  } catch {
+    translateFailed.add(pieceId);
+    return false;
+  } finally {
+    translating.delete(pieceId);
+  }
+}
+
 export async function ensureListenFlow() {
   if (typeof document === "undefined" || typeof location === "undefined") return false;
   const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
@@ -335,8 +427,13 @@ export async function ensureListenFlow() {
   if (!piece) return false;
   const lines = state.edits[piece.id] || piece.lines || [];
   let changed = false;
+  // 转录和练习页:缺中文就后台自动补(编辑页不补,免得改着改着重画)。
+  if ((tab === "transcript" || tab === "practice") && (await ensureTranslations(piece.id, lines, piece.lang || "en"))) changed = true;
+  // 词组画线也是后台一次挑完,挑好重画,转录和精听里的重点短语就画上彩线了。
+  if (tab === "transcript" || tab === "practice") {
+    if (await ensurePhrases(piece.id, lines, piece.lang || "en")) changed = true;
+  }
   if (await ensureSegments(piece.id, lines, piece.lang || "en")) changed = true;
-  const tab = parts[2];
   if (tab === "practice") {
     const params = new URLSearchParams((location.hash || "").split("?")[1] || "");
     const seg = Math.max(0, Number(params.get("seg") || 0));
