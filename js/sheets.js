@@ -9,6 +9,9 @@ import { ui } from "./session.js";
 import { detectSpeech, esc, linkify, toast } from "./util.js";
 
 export function closeSheet() {
+  // 底页关了,它的临时状态(正在看哪句)也要清掉,不然下次在别处点
+  // 收藏还会以为底页开着,去刷新一个已经不存在的底页。
+  ui.sentenceSheet = null;
   const root = document.getElementById("sheet");
   if (root) root.innerHTML = "";
 }
