@@ -1,4 +1,4 @@
-import { clip } from "./util.js";
+import { clip, esc } from "./util.js";
 
 export function apiUrl(path) {
   if (location.hostname === "seorin331-prog.github.io") return `https://xiaoyuan-language.vercel.app${path}`;
@@ -281,6 +281,43 @@ export function grammarExplanationPrompt(entry) {
     .map((example) => `${example.ko}（${example.zh}）`)
     .join("；");
   return `用简体中文给中国学习者讲解这个韩语语法：“${entry.title}”（${entry.meaning}）。结构：${entry.structure}。接续提示：${entry.attach}。例句：${examples}。请严格按下面格式返回，不要多余文字，不要 markdown：\n【什么时候用】一两句话讲清使用场景\n【接续变化】讲清接在动词、形容词、名词后面时怎么变，有收音没收音怎么分\n【容易混的语法】最接近的一个语法：<语法> — 差别一句话。这个语法例句：<韩语> | <中文>；本语法例句：<韩语> | <中文>\n【新例句】例句1：<韩语原创例句> | <中文翻译>\n例句2：<韩语原创例句> | <中文翻译>\n【小测一题】题目：<一句话> 选项：A. …… B. …… C. …… 答案：<字母>`;
+}
+
+// Short usage cheat-sheet for a grammar card: uses + conjugation + one note.
+export function grammarGuidePrompt(entry) {
+  const examples = (entry.examples || [])
+    .slice(0, 2)
+    .map((example) => `${example.ko}（${example.zh}）`)
+    .join("；");
+  return `用简体中文给中国学习者写这个韩语语法的用法小抄：“${entry.title}”（${entry.meaning || ""}）。结构：${entry.structure}。接续提示：${entry.attach}。例句：${examples}。请严格按下面格式返回，不要多余文字，不要 markdown：\n【用法】2 到 3 行，每行写一个用法，每行不超过 20 个字\n【变法】一两句话讲清接在动词、形容词、名词后面时怎么变，有收音没收音怎么分\n【注意】一句话提醒最容易错的地方`;
+}
+
+export function parseGrammarGuide(text) {
+  const clean = String(text || "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\*\*/g, "");
+  const parts = clean.split(/(?=【[^】]{1,12}】)/).map((part) => part.trim()).filter(Boolean);
+  const out = { uses: [], conjugation: "", note: "" };
+  for (const part of parts) {
+    const head = part.match(/^【([^】]{1,12})】/);
+    const title = head ? head[1] : "";
+    const body = (head ? part.slice(head[0].length) : part).trim();
+    const lines = body.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    if (title === "用法") out.uses = lines.map((line) => line.replace(/^[-·•\d.、\s]+/, "")).filter(Boolean);
+    else if (title === "变法") out.conjugation = lines.join(" ");
+    else if (title === "注意") out.note = lines.join(" ");
+  }
+  if (!out.uses.length && !out.conjugation && !out.note) return null;
+  return out;
+}
+
+export function renderGrammarGuide(guide) {
+  if (!guide) return "";
+  const uses = (guide.uses || []).map((use) => `<p>· ${esc(use)}</p>`).join("");
+  const conjugation = guide.conjugation ? `<p>· <b>变法</b>：${esc(guide.conjugation)}</p>` : "";
+  const note = guide.note ? `<p>· <b>注意</b>：${esc(guide.note)}</p>` : "";
+  const body = `${uses}${conjugation}${note}`;
+  return body || "";
 }
 
 export function parseGrammarExplanation(text) {
