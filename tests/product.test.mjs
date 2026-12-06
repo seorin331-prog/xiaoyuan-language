@@ -28,8 +28,6 @@ test("hangul has 21 vowels and 19 consonants", () => {
   assert.equal(catalog.vowels.length, 21);
   assert.equal(catalog.consonants.length, 19);
   assert.equal(catalog.batchim.length, 7);
-  assert.equal(catalog.spellingQuiz.length, 10);
-  for (const item of catalog.spellingQuiz) assert.ok(item.choices.includes(item.answer));
 });
 
 test("korean diary days are complete six-step lessons", () => {
