@@ -305,7 +305,29 @@ test("diary map: locked day cards show just a cute 🔒 badge, no per-card text"
   const html = render(route("#/diary"));
   assert.match(html, /<small><span class="lock-badge">🔒<\/span><\/small>/);
   assert.doesNotMatch(html, /<small>完成第/);
-  assert.match(html, /<small class="day-progress">0\/6<\/small>/);
+  // No numeric N/6 progress pill anywhere on the map.
+  assert.doesNotMatch(html, /day-progress">\d\/6</);
+});
+
+test("diary map: a finished day still shows ✓, an unfinished open day shows no progress text", () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.diaryDays = { 1: { steps: [0, 1, 2, 3, 4, 5], completedAt: "2026-12-05T10:00:00.000Z" }, 2: { steps: [0] } };
+    importData(JSON.stringify(incoming));
+    const html = render(route("#/diary"));
+    assert.match(html, /<small class="day-progress">✓<\/small>/);
+    assert.doesNotMatch(html, /day-progress">\d\/6</);
+  } finally {
+    importData(before);
+  }
+});
+
+test("diary page aside: no N / 6 progress bar, only the minutes and the unlock note", () => {
+  const html = render(route("#/diary/1/0"));
+  assert.match(html, /分钟左右/);
+  assert.match(html, /六步都完成，才能打开下一天/);
+  assert.doesNotMatch(html, /\d \/ 6</);
 });
 
 test("wordbook detail: a book opens even when its language is not the active one", async () => {
