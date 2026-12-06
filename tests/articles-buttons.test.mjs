@@ -29,7 +29,7 @@ test("articles page: each source has a button that opens its site in a new tab",
   ];
   for (const [name, url] of sources) {
     // 卡片本身还是新标签打开原网站的链接。
-    assert.ok(html.includes(`<a class="card module" href="${url}" target="_blank" rel="noopener">`), `${name} card link`);
+    assert.ok(html.includes(`<a class="card article-card" href="${url}" target="_blank" rel="noopener">`), `${name} card link`);
     assert.ok(html.includes(`<b>${name}</b>`), `${name} name`);
   }
   // 四个来源各有一个 secondary 按钮,不是纯文本。
