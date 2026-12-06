@@ -11,7 +11,7 @@ import { pieceById } from "../content/index.js";
 import { render } from "./views.js";
 import { streakFrom, weekCount } from "./progress.js";
 
-const KO_ONLY = new Set(["hangul", "diary", "shop", "grammar", "owl", "cafe", "radio", "reading", "practice"]);
+const KO_ONLY = new Set(["hangul", "diary", "shop", "grammar", "cafe", "radio", "reading", "practice"]);
 const EN_ONLY = new Set(["library"]);
 
 setQuotaHandler(openQuota);
@@ -44,7 +44,6 @@ function crumb(name) {
     passive: "熏听单",
     shop: "词汇商店",
     grammar: "语法库",
-    owl: "猫头鹰解词屋",
     radio: "小源电台",
     reading: "书店阅读 + TOPIK",
     practice: "综合练习",
