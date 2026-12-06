@@ -109,6 +109,17 @@ function normalize(raw) {
   next.stats = { ...base.stats, ...(raw.stats || {}) };
   next.diaryDays = raw.diaryDays || {};
   next.lessons = raw.lessons || {};
+  // 预习生词 step was deleted: old lesson step indices shift down by one
+  // (1 盲听 -> 0, 2 精听 -> 1, 3 跟读 -> 2) and old step 0 (预习) is
+  // dropped, so existing credit for the other steps is kept. Guarded by a
+  // flag so the shift runs exactly once.
+  if (!raw.listenStepsV3) {
+    for (const lesson of Object.values(next.lessons)) {
+      if (!lesson || !Array.isArray(lesson.steps)) continue;
+      lesson.steps = [...new Set(lesson.steps.map((step) => step - 1).filter((step) => step >= 0 && step <= 2))];
+    }
+    next.listenStepsV3 = true;
+  }
   next.sentences = raw.sentences || [];
   next.practiceRecords = raw.practiceRecords || [];
   next.shadowingRecords = raw.shadowingRecords || [];
