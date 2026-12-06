@@ -350,7 +350,7 @@ export function linkStatus(url) {
   for (const [pattern, provider] of table) {
     if (pattern.test(value)) return { provider, status: "not_connected", reason: `${provider} 需要单独的数据接口，当前没有连接。可以改用本地文件、内置内容，或让 AI 按场景生成练习。` };
   }
-  if (/\.xml($|\?)|\/feed|rss/i.test(value)) return { provider: "RSS", status: "not_connected", reason: "浏览器不能稳定地跨站抓取 RSS。链接已可保存为订阅，状态是尚未连接。" };
+  if (/\.xml($|\?)|\/feed|rss/i.test(value)) return { provider: "RSS", status: "not_connected", reason: "浏览器不能稳定地跨站抓取 RSS。这个链接现在还抓不到，请上传本地文件，或使用站内内容。" };
   return { provider: "link", status: "not_connected", reason: "这个链接还不能直接抓取。请上传本地文件，或使用站内内容。" };
 }
 
