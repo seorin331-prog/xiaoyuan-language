@@ -177,12 +177,18 @@ export function weekReport(state, today) {
   const all = [...(state.words?.ko || []), ...(state.words?.en || [])];
   const learnedWeek = all.filter((word) => word.bookId && inLastWeek(word.learnedDate, today)).length;
   const reviewedWeek = all.filter((word) => inLastWeek(word.lastReviewed, today)).length;
-  const wrongTop = all
-    .filter((word) => (word.wrongCount || 0) > 0)
-    .sort((a, b) => (b.wrongCount || 0) - (a.wrongCount || 0) || String(a.word).localeCompare(String(b.word)))
-    .slice(0, 10)
-    .map((word) => ({ word: word.word, lang: word.lang, meaning: word.meaning || "", wrongCount: word.wrongCount }));
-  return { learnedWeek, reviewedWeek, wrongTop };
+  return { learnedWeek, reviewedWeek };
+}
+
+// 词库 tab filter chips: "all" | "新词" | "眼熟" | "掌握" | "wrong" （常错的）.
+// "wrong" is wrongCount >= 2 (a word missed once is not "常错"). Pure: takes
+// plain word objects, so the hub list and tests can share it.
+export const WORD_FILTERS = ["all", "新词", "眼熟", "掌握", "wrong"];
+export function filterWordList(list, filter) {
+  const words = list || [];
+  if (filter === "wrong") return words.filter((word) => (word.wrongCount || 0) >= 2);
+  if (filter === "新词" || filter === "眼熟" || filter === "掌握") return words.filter((word) => familiarity(word) === filter);
+  return [...words];
 }
 
 export { familiarity, isMastered };
