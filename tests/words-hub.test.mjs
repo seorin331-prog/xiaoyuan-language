@@ -19,13 +19,13 @@ test("words hub: three tabs render, old pages redirect to hub tabs", () => {
   assert.doesNotMatch(today, /#\/study/);
   assert.doesNotMatch(today, /#\/vocab/);
 
-  // With a plan, the 今天 tab shows the daily task card with its 词书 link.
+  // With a plan, the 今天 tab shows the daily task card (no 去词书 button).
   const before = exportData();
   try {
     const incoming = JSON.parse(before);
     incoming.plans = { "topik-1": { bookId: "topik-1", lang: "ko", daily: 20, targetDate: "", nextIndex: 0, days: {} } };
     importData(JSON.stringify(incoming));
-    assert.match(render(route("#/words")), /去词书/);
+    assert.doesNotMatch(render(route("#/words")), /去词书/);
     assert.match(render(route("#/words")), /开始今天的学习/);
   } finally {
     importData(before);
