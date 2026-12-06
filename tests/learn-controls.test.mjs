@@ -61,7 +61,13 @@ test("learn controls CSS: one non-wrapping flex row, buttons share the width", (
   // learn-controls,所有 .vocab-swipe-controls 都是一行不折行。
   assert.match(css, /\.vocab-swipe-controls\{flex-wrap:nowrap\}/);
   assert.match(css, /\.vocab-swipe-controls button\{flex:1 1 0;min-width:0;white-space:nowrap\}/);
-  // 手机上再收紧一点(间距和内边距),五个钮才挤得下。
-  assert.match(css, /\.vocab-swipe-controls\{gap:5px\}/);
-  assert.match(css, /\.vocab-swipe-controls button\{padding:9px 3px\}/);
+  // 手机上再收紧一点(间距和内边距),五个钮才挤得下。2026-12-06 日记
+  // 第 1 步在 390px 上溢出 111px:钮的字 11px 时最宽的“加入生词本”
+  // 要 89px,五个钮一行塞不下,改成 10px 字 + 1px 内边距 + 3px 间距。
+  // 内边距必须用 .primary/.secondary 的高特指选择器:文件后面的
+  // button.primary/button.secondary 规则(padding 12px 20px)与
+  // .vocab-swipe-controls button 特指度相同、位置更靠后,会盖掉它。
+  assert.match(css, /\.vocab-swipe-controls\{gap:3px\}/);
+  assert.match(css, /\.vocab-swipe-controls button\.primary, \.vocab-swipe-controls button\.secondary\{padding:9px 1px\}/);
+  assert.match(css, /\.vocab-swipe-controls button\{font-size:10px\}/);
 });
