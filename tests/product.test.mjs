@@ -148,7 +148,7 @@ test("transcript and shadow scoring", () => {
   assert.equal(lines[0].text, "Hello there");
   assert.equal(lines[0].zh, "你好");
   assert.equal(lines[0].start, 1);
-  assert.equal(highlightStory("나는 물과 친구를 만나요.", ["물", "친구"]), "나는 <mark>물</mark>과 <mark>친구</mark>를 만나요.");
+  assert.deepEqual(highlightStory("나는 물과 친구를 만나요.", ["물", "친구"]), { html: "나는 <mark>물과</mark> <mark>친구를</mark> 만나요.", matched: ["물", "친구"] });
   assert.match(englishGloss("good").zh, /好/);
   assert.equal(relatedPhrases("Good morning.", [{ word: "cup of", zh: "一杯", lang: "en" }], "Good").length, 0);
   assert.equal(relatedPhrases("A cup of tea, please.", [{ word: "cup of", zh: "一杯", lang: "en" }], "cup").length, 1);
