@@ -67,17 +67,3 @@ export const blends = [
   { parts: "ㅎ + ㅏ + ㄴ", syl: "한", say: "한" },
 ];
 
-export const passRate = 0.8;
-
-export const spellingQuiz = [
-  { prompt: "罗马音 a 对应哪个元音？", choices: ["ㅓ", "ㅏ", "ㅜ", "ㅗ"], answer: "ㅏ", say: "아" },
-  { prompt: "罗马音 eo 对应哪个元音？", choices: ["ㅓ", "ㅡ", "ㅗ", "ㅣ"], answer: "ㅓ", say: "어" },
-  { prompt: "罗马音 eu 对应哪个元音？", choices: ["ㅜ", "ㅡ", "ㅗ", "ㅓ"], answer: "ㅡ", say: "으" },
-  { prompt: "字母名称 기역 是哪一个？", choices: ["ㄴ", "ㄱ", "ㅋ", "ㄲ"], answer: "ㄱ", say: "기역" },
-  { prompt: "音节开头不发音、收音发 ng 的是？", choices: ["ㅇ", "ㅎ", "ㅁ", "ㄴ"], answer: "ㅇ", say: "이응" },
-  { prompt: "쌍시옷 是哪一个？", choices: ["ㅅ", "ㅈ", "ㅆ", "ㅊ"], answer: "ㅆ", say: "쌍시옷" },
-  { prompt: "ㄱ 加 ㅏ 拼出来是？", choices: ["거", "가", "고", "구"], answer: "가", say: "가" },
-  { prompt: "ㅇ 加 ㅏ 应该读成？", choices: ["아", "가", "하", "나"], answer: "아", say: "아" },
-  { prompt: "밥 的收音代表音是？", choices: ["ㄴ", "ㅂ", "ㄹ", "ㅇ"], answer: "ㅂ", say: "밥" },
-  { prompt: "있다 的收音 ㅆ，代表音更接近？", choices: ["ㅁ", "ㄴ", "ㄷ", "ㄹ"], answer: "ㄷ", say: "있다" },
-];
