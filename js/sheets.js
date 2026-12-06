@@ -160,6 +160,48 @@ export async function openExplain(line, lang) {
     <button type="button" class="primary explain-ai" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">⛵ 让小源再讲细一点</button>`);
 }
 
+// 精听详情底页(听点点式):快速理解(意群)、重点表达、举一反三、
+// 快问快答、句子笔记 + 这段收藏的句子。讲解是 AI 现讲的,第一次
+// 打开要等几秒,讲好就按句存下来,下次直接看。
+export function openListenSentence(piece, lineIdx) {
+  const line = (state.edits[piece.id] || piece.lines || [])[lineIdx];
+  if (!line) return;
+  const key = `${piece.id}:${lineIdx}`;
+  const lang = piece.lang === "ko" ? "ko" : "en";
+  const detail = state.listenExplain?.[key] || null;
+  const note = state.listenNotes?.[key] || "";
+  const fav = !!state.listenFavs?.[key];
+  const favs = Object.keys(state.listenFavs || {})
+    .filter((k) => k.startsWith(`${piece.id}:`) && state.listenFavs[k] && k !== key)
+    .map((k) => Number(k.split(":")[1]))
+    .filter((i) => Number.isInteger(i) && (state.edits[piece.id] || piece.lines || [])[i])
+    .slice(0, 5);
+  const questions = [
+    "这句话适合在什么场景用？",
+    "再给我几个相似句",
+    "这里最值得记的表达是什么？",
+  ];
+  openSheet(`<header class="sheet-head"><h2>✦ 这句话</h2></header>
+    <div class="explain-src"><p class="src">${esc(line.text)}</p>${line.zh ? `<p class="zh">${esc(line.zh)}</p>` : ""}</div>
+    <div class="bar">
+      <button type="button" class="secondary" data-act="play-line" data-i="${lineIdx}">▶ 读这句</button>
+      <button type="button" class="secondary" data-act="fav-line" data-id="${esc(piece.id)}" data-line="${lineIdx}">${fav ? "★ 已收藏" : "☆ 收藏这句"}</button>
+    </div>
+    ${!detail ? `<p class="muted">小源正在想这句怎么讲，等几秒……</p>` : `
+    ${detail.chunks?.length ? `<h3 class="explain-h">✦ 快速理解</h3><ul class="explain-chunks">${detail.chunks.map((chunk) => `<li><b>${esc(chunk.text)}</b><span>${esc(chunk.meaning)}${chunk.role ? ` · ${esc(chunk.role)}` : ""}</span></li>`).join("")}</ul>` : ""}
+    ${detail.expressions?.length ? `<h3 class="explain-h">✦ 重点表达</h3>${detail.expressions.map((item) => `<div class="explain-sec"><p><b>${esc(item.text)}</b> · ${esc(item.meaning)}</p>${item.note ? `<p class="muted">${esc(item.note)}</p>` : ""}<button type="button" class="secondary" data-act="save-known" data-word="${esc(item.text)}" data-lang="${lang}" data-meaning="${esc(item.meaning)}">加入生词本</button></div>`).join("")}` : ""}
+    ${detail.parallel ? `<h3 class="explain-h">✦ 举一反三</h3><div class="explain-sec"><p>${esc(detail.parallel.text)}</p>${detail.parallel.zh ? `<p class="muted">${esc(detail.parallel.zh)}</p>` : ""}</div>` : ""}
+    <h3 class="explain-h">✦ 快问快答</h3>
+    <div class="bar sentence-asks">${questions.map((q) => `<button type="button" class="secondary" data-act="sentence-ask" data-q="${esc(q)}" ${detail.qa?.[q] ? "disabled" : ""}>${esc(q)}</button>`).join("")}</div>
+    ${questions.filter((q) => detail.qa?.[q]).map((q) => `<div class="explain-sec"><span class="explain-label">${esc(q)}</span><p>${esc(detail.qa[q])}</p></div>`).join("")}
+    ${Object.keys(detail.qa || {}).filter((q) => !questions.includes(q)).map((q) => `<div class="explain-sec"><span class="explain-label">${esc(q)}</span><p>${esc(detail.qa[q])}</p></div>`).join("")}
+    <div class="bar sentence-ask-custom"><input id="sentence-ask-input" placeholder="还有什么想问这句的？"><button type="button" class="secondary" data-act="sentence-ask-custom">问小源</button></div>`}
+    <h3 class="explain-h">✦ 句子笔记</h3>
+    <textarea data-act="listen-note" data-id="${esc(piece.id)}" data-line="${lineIdx}" rows="3" placeholder="写一句你自己的理解、联想，或者容易错的地方……">${esc(note)}</textarea>
+    <p class="muted">写完点别处就自动存下来了。</p>
+    ${favs.length ? `<h3 class="explain-h">✦ 这段收藏的句子</h3><div class="fav-sentences">${favs.map((i) => { const favLine = (state.edits[piece.id] || piece.lines || [])[i]; return `<button type="button" class="fav-sentence" data-act="sentence-detail" data-i="${i}">${esc(favLine.text || "")}</button>`; }).join("")}</div>` : ""}`);
+}
+
 // Render an AI explanation as clean sections. The prompt asks for
 // 【意群】【结构】【用法】 with no markdown; this also strips any stray
 // markdown (#, **, leading dashes) so the sheet never shows raw markup.
