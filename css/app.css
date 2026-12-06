@@ -402,3 +402,8 @@ body {
 .today-diary-copy h2 { font-size: 19px; margin: 8px 0 4px; }
 .today-diary-copy p { margin: 4px 0; color: #6d7b72; line-height: 1.6; }
 .today-diary .primary { flex: none; text-decoration: none; border-radius: 999px; }
+
+/* Cloud login form on the 我的 page. */
+.cloud-form { display: flex; flex-direction: column; gap: 10px; max-width: 440px; }
+.cloud-form label { display: flex; flex-direction: column; gap: 6px; }
+.cloud-form .pill-input { width: 100%; box-sizing: border-box; }
