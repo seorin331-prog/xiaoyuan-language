@@ -573,7 +573,15 @@ export async function ensureTranslations(pieceId, lines, lang) {
   const editable = state.edits[pieceId];
   translating.add(pieceId);
   try {
-    const result = await translateLines(editable, lang);
+    // 每批翻完就地改一句数字,不用整页重画(重画会打断正在读的句子和滚动位置)。
+    // 只改当前这段的提示(data-id 对得上才改),免得用户中途切了材料改错地方。
+    const result = await translateLines(editable, lang, () => {
+      if (typeof document === "undefined") return;
+      const el = document.querySelector(".translate-note");
+      if (!el || el.dataset?.id !== pieceId) return;
+      const st = translationStatus(pieceId, editable);
+      el.textContent = `正在翻译中，已翻译 ${st.translated}/${st.total} 句`;
+    });
     if (result.translated > 0) {
       save();
       return true;
@@ -588,10 +596,13 @@ export async function ensureTranslations(pieceId, lines, lang) {
   }
 }
 
-// 转录页看翻译状态:还缺几句、正在补、还是补失败了。
+// 转录页看翻译状态:还缺几句、正在补、还是补失败了;已翻译/总数给那句
+// “正在翻译中，已翻译 X/Y 句”用。total 只算有原文的句子(空行不算句),
+// translated + missing = total,和以前 missing 的算法一致。
 export function translationStatus(pieceId, lines) {
-  const missing = (lines || []).filter((line) => !(line.zh || "").trim() && (line.text || "").trim()).length;
-  return { missing, working: translating.has(pieceId), failed: translateFailed.has(pieceId) };
+  const textLines = (lines || []).filter((line) => (line.text || "").trim());
+  const translated = textLines.filter((line) => (line.zh || "").trim()).length;
+  return { missing: textLines.length - translated, translated, total: textLines.length, working: translating.has(pieceId), failed: translateFailed.has(pieceId) };
 }
 
 export function clearTranslationFailure(pieceId) {
