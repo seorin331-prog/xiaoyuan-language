@@ -4,6 +4,7 @@ import {
   decideSync,
   formatSyncTime,
   isEmptyState,
+  mergeNickname,
   syncStatusText,
   translateAuthError,
   translateSyncError,
@@ -118,4 +119,28 @@ test("syncStatusText: every status has a plain-Chinese line", () => {
   assert.equal(syncStatusText("offline", 0), "连不上云端，学习记录还保存在这台设备");
   assert.match(formatSyncTime(Date.parse("2026-12-06T09:04:00+08:00")), /^\d{2}:\d{2}$/);
   assert.equal(formatSyncTime(0), "");
+});
+
+test("isEmptyState: a changed nickname counts as content", () => {
+  const empty = { diaryDays: {}, lessons: {}, words: { ko: [], en: [] }, checkins: [] };
+  assert.equal(isEmptyState({ ...empty, user: { nickname: "小源的同学" } }), true, "the default nickname is not content");
+  assert.equal(isEmptyState({ ...empty, user: { nickname: "" } }), true);
+  assert.equal(isEmptyState({ ...empty, user: { nickname: "弋杨" } }), false, "a nickname-only record is no longer 'empty', so login will not force a pull over it");
+});
+
+test("mergeNickname: a local nickname survives a pull over a default cloud one", () => {
+  assert.equal(mergeNickname("弋杨", "小源的同学"), "弋杨");
+  assert.equal(mergeNickname("弋杨", ""), "弋杨");
+  assert.equal(mergeNickname("弋杨", "小源"), "小源", "a cloud nickname set somewhere deliberately wins");
+  assert.equal(mergeNickname("小源的同学", "小源"), "小源");
+  assert.equal(mergeNickname("小源的同学", "小源的同学"), "小源的同学");
+  assert.equal(mergeNickname("", ""), "小源的同学");
+});
+
+test("decideSync: a nickname-only local record is pushed when local is newer, not pulled", () => {
+  // isEmptyState now returns false for it, so the timestamp comparison runs.
+  assert.deepEqual(
+    decideSync({ localEmpty: false, localUpdatedAt: Date.parse("2026-12-06T00:00:00Z"), cloudRow: { data: {}, updated_at: "2026-12-05T00:00:00Z" } }),
+    { action: "push", reason: "local-newer" },
+  );
 });
