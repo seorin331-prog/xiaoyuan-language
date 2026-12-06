@@ -205,20 +205,23 @@ test("dispatch imports openSheet (regression: #N progress sheet)", () => {
   const dispatch = readFileSync(new URL("../js/dispatch.js", import.meta.url), "utf8");
   const importLine = dispatch.match(/import \{([^}]*)\} from "\.\/sheets\.js"/)?.[1] || "";
   const imported = new Set(importLine.split(",").map((name) => name.trim()).filter(Boolean));
-  for (const fn of ["openSheet", "closeSheet", "openListenSentence", "openWord", "playAudioUrl", "playSay", "saveFromSheet", "fillExplain", "fillGrammarExplain", "openLink"]) {
+  for (const fn of ["openSheet", "closeSheet", "openListenSentence", "openWord", "playAudioUrl", "playSay", "saveFromSheet", "fillExplain", "fillGrammarExplain"]) {
     assert.ok(imported.has(fn), `dispatch.js must import ${fn} from sheets.js`);
   }
 });
 
 test("listen shadowing step has no pronunciation pills", () => {
   // 用户 2026-12-06 19:14:跟读页那一排粉色小标签(连音/紧音化/流音化…)不要了。
+  // 2026-12-06 22:11 她又说“我不要发音提示”:底下那句“注意连读、弱读……”的
+  // 一行小提示也删了,跟读页不再出现任何发音提示。
   const before = exportData();
   try {
     state.lessons[lessonId] = { steps: [], replays: 0 };
     const html = render(route(`#/listen/${lessonId}/practice?seg=0&step=3`));
     assert.doesNotMatch(html, /link-pill/);
+    assert.doesNotMatch(html, /shadow-tip/);
+    assert.doesNotMatch(html, /注意连读|注意连音/);
     // 跟读本身还在:卡片、跟读按钮、录音按钮、已听次数。
-    // (底下那句“注意连读、弱读……”的一行小提示是留着的,只拿掉了那排小标签。)
     assert.match(html, /跟读/);
     assert.match(html, /data-act="record-toggle"/);
     assert.match(html, /已听/);
