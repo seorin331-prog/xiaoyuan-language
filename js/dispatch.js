@@ -3,7 +3,7 @@ import { loadedWordbooks, resetWordbookLoad, wordbookById } from "../content/wor
 import { resetGrammarLoad } from "../content/grammar/index.js";
 import { grammarListHtml } from "./views.js";
 import { linksFor } from "./bits.js";
-import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
+import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, transcribeSpeech, translateLines } from "./api.js";
 import { isPlaying, loopSpeak, playbackPaused, playbackPosition, playbackText, setRate, setTimeupdateHandler, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
@@ -265,9 +265,7 @@ async function run(act, el) {
     return;
   }
   if (act === "shadow-pick") { ui.shadowLine = Number(el.dataset.i); return render(); }
-  if (act === "retell-mode") return switchRetellMode(el);
   if (act === "retell-talk") return retellTalk(el);
-  if (act === "retell-send") return retellSendChat(el);
   if (act === "record-toggle") return toggleRecording(el);
   if (act === "record-play") return playRecording(el);
   if (act === "save-import") return saveImport();
@@ -1537,7 +1535,7 @@ function retellSegmentText(piece) {
 }
 
 function saveRetell(piece) {
-  state.listenRetell[piece.id] = { mode: ui.retell.mode, messages: ui.retell.messages.slice(-30), at: Date.now() };
+  state.listenRetell[piece.id] = { messages: ui.retell.messages.slice(-30), at: Date.now() };
   save();
 }
 
@@ -1564,27 +1562,20 @@ async function retellSend(piece, text, { speakReply = false } = {}) {
   }
 }
 
-function switchRetellMode(el) {
-  const piece = currentPiece();
-  if (!piece) return;
-  ui.retell.mode = el.dataset.mode === "chat" ? "chat" : "voice";
-  saveRetell(piece);
-  render();
-}
-
+// 复述语音对话:先试浏览器自带的语音识别(快、免费,电脑 Chrome 能用);
+// 没有或失败了(手机上常见,微信内置浏览器就不支持),改用录音 + 服务端
+// 转文字(/api/stt,火山极速 ASR)。录音时再点一下圆圈就停,15 秒自动停。
 async function retellTalk(el) {
   const piece = currentPiece();
   if (!piece) return;
   const lang = piece.lang === "ko" ? "ko" : "en";
-  if (typeof window !== "undefined" && !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
-    toast("这个浏览器没有语音识别，已帮你切到聊天模式，在下面打字说也一样。");
-    ui.retell.mode = "chat";
-    saveRetell(piece);
-    return render();
-  }
-  if (ui.retell.listening) return;
+  if (ui.retell.recording) return stopRetellRecording(piece, lang);
+  if (ui.retell.listening || ui.retell.busy || ui.retell.transcribing) return;
+  const Recognition = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+  if (!Recognition) return startRetellRecording(piece, lang);
   ui.retell.listening = true;
   render();
+  let recording = false;
   try {
     const text = await recognizeSpeech(lang, 15000);
     if (!text?.trim()) {
@@ -1592,22 +1583,65 @@ async function retellTalk(el) {
       return;
     }
     await retellSend(piece, text.trim(), { speakReply: true });
-  } catch (error) {
-    toast(error.message || "没听清，再说一次吧。");
+  } catch {
+    // 识别失败了也别直接放弃:录音 + 服务端转文字再试一次。
+    recording = await startRetellRecording(piece, lang);
   } finally {
-    ui.retell.listening = false;
-    render();
+    // 走录音兜底时 listening 由录音流程接管(圆圈还显示“正在听…”);
+    // 没录起来才清掉。
+    if (!recording) {
+      ui.retell.listening = false;
+      render();
+    }
   }
 }
 
-async function retellSendChat(el) {
-  const piece = currentPiece();
-  if (!piece) return;
-  const input = document.getElementById("retell-input");
-  const text = (input?.value || "").trim();
-  if (!text) return toast("先打一句你记得的，想不起来就打「不记得了」。");
-  if (input) input.value = "";
-  await retellSend(piece, text, { speakReply: false });
+async function startRetellRecording(piece, lang) {
+  let recorder;
+  try {
+    recorder = await startRecording();
+  } catch (error) {
+    toast(error.message || "这个浏览器不能录音。");
+    return false;
+  }
+  ui.retell.recording = recorder;
+  ui.retell.listening = true;
+  render();
+  ui.retell.recordTimer = setTimeout(() => {
+    if (ui.retell.recording === recorder) return stopRetellRecording(piece, lang);
+    // 已经切到别的材料了:直接停掉这支录音,别让麦克风一直开着。
+    recorder.stop().catch(() => {});
+  }, 15000);
+  return true;
+}
+
+async function stopRetellRecording(piece, lang) {
+  const recorder = ui.retell.recording;
+  if (!recorder) return;
+  ui.retell.recording = null;
+  if (ui.retell.recordTimer) {
+    clearTimeout(ui.retell.recordTimer);
+    ui.retell.recordTimer = null;
+  }
+  ui.retell.listening = false;
+  ui.retell.transcribing = true;
+  render();
+  try {
+    const blob = await recorder.stop();
+    const text = await transcribeSpeech(blob, lang);
+    ui.retell.transcribing = false;
+    render();
+    if (!text?.trim()) {
+      toast("没听清，再说一次吧。");
+      return;
+    }
+    await retellSend(piece, text.trim(), { speakReply: true });
+  } catch {
+    toast("没听清，再说一次吧。");
+  } finally {
+    ui.retell.transcribing = false;
+    render();
+  }
 }
 
 // ---- 跟读录音(只留在浏览器里,不上传) ----
