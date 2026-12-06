@@ -1059,7 +1059,7 @@ function me() {
     ? `<div class="badge-wall">${earned.map((item) => `<article class="badge">${scene("diary", item.day)}<b>${esc(item.title)}</b><small>第 ${item.day} 天</small></article>`).join("")}</div>`
     : `<p class="muted">还没有徽章。完成第 1 天，就能得到「出发前夜」。</p>`;
   return `<div class="me-head">${xiaoyuan(face)}<div><div class="eyebrow">账号</div><h1 class="page-title">${esc(state.user.nickname || "我的")}</h1><p>学习记录保存在这台设备；登录后还会同步到云端，换设备也能接着学。</p></div></div>
-    <section class="me-section"><h2>账号</h2><div class="card nick-row"><label>怎么称呼你<input id="nick" class="pill-input" value="${esc(state.user.nickname)}"></label><button type="button" class="primary" data-act="save-nick">保存</button></div>
+    <section class="me-section"><h2>账号</h2><div class="card nick-row"><label>怎么称呼你<input id="nick" class="pill-input" value="${esc(ui.nickDraft ?? state.user.nickname)}"></label><button type="button" class="primary" data-act="save-nick">保存</button></div>
     <h3 class="me-sub">登录账号</h3>${cloudHtml()}</section>
     <section class="me-section"><h2>我的学习</h2>${pulseHtml(studyPulse())}<h3 class="me-sub">徽章墙</h3>${badges}
     <h3 class="me-sub">进度备份</h3><div class="card progress-card"><div class="bar"><button type="button" data-act="export-progress">导出进度</button><label class="secondary">导入进度<input id="progress-file" type="file" accept="application/json"></label></div><p class="muted">导出的文件也可以在另一台设备导入。</p></div></section>
