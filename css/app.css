@@ -516,6 +516,11 @@ body {
 /* 盲听的“听不懂”悬浮按钮:坐在底部播放条上面,回到当前按钮再上面。 */
 .listen-missed-fab { position: fixed; right: 16px; bottom: 256px; z-index: 40; background: var(--white); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow); }
 @media (min-width: 621px) { .listen-missed-fab { bottom: 188px; } }
+/* 盲听里糊住的文稿:看得到有几句、每句多长,看不清字,点了也不读;听不懂那句才露出来。 */
+.blind-lines { display: grid; gap: 10px; margin: 12px 0; }
+.blind-line { margin: 0; }
+.blind-line .blind-text { display: block; font-size: 15px; line-height: 1.7; filter: blur(6px); user-select: none; pointer-events: none; }
+.blind-line.revealed .blind-text { filter: none; user-select: text; pointer-events: auto; }
 /* 卡拉 OK:正在读的那个词,粉底亮一下,一次只亮一个。 */
 .word-now { background: #ffe3ee; border-radius: 6px; padding: 0 2px; }
 /* 转录页翻译状态:正在补中文的提示 / 补失败了点一下重试。 */
