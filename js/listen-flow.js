@@ -466,7 +466,18 @@ export async function ensurePhrases(pieceId, lines, lang) {
   const existing = state.listenPhrases?.[pieceId];
   // AI 挑好的结果不再重跑;本地兜底的下次打开还可以再试一次 AI。
   // 失败不再整会话锁死:每打开一次页面就重试一次。
-  if (existing && !existing.fallback) return false;
+  if (existing && !existing.fallback) {
+    // 旧版存下来的 AI 结果可能只覆盖了部分句子(比如只第 1 句):别直接
+    // 跳过,用本地兜底把缺的句子补上再存回去,这一页就能全画上线。
+    // 补完就是完整的了,下次打开不再重跑 AI。
+    const topped = fillMissingPhrases(pieceId, existing, lines, lang);
+    if (!samePhrases(existing, topped)) {
+      state.listenPhrases[pieceId] = { ...topped, at: Date.now() };
+      save();
+      return true;
+    }
+    return false;
+  }
   if (phrasesInFlight.has(pieceId)) return false;
   phrasesInFlight.add(pieceId);
   try {
