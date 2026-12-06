@@ -3,7 +3,7 @@ import { getWordbookWords, loadWordbook, loadedWordbooks, resetWordbookLoad, wor
 import { GRAMMAR_CATEGORIES, GRAMMAR_TOTAL, filterGrammar, getGrammar, grammarLoadFailed, levelBand, loadAllGrammar } from "../content/grammar/index.js";
 import { indexWordbook } from "./lexicon.js";
 import { dayScene, scene, xiaoyuan } from "./art.js";
-import { bar, page, playerHtml, rememberLinks, steps, subHidden } from "./bits.js";
+import { bar, page, playerHtml, steps, subHidden } from "./bits.js";
 import { t } from "./i18n.js";
 import { dayDone, dayUnlocked, familiarity, lessonDone, masteredCount, recommendLesson, streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
@@ -11,7 +11,6 @@ import { DAILY_OPTIONS, buildChoices, ensurePlan, learnBatch, meaningPool, pickR
 import { findStoredWord, hasWord, lessonProgress, state } from "./store.js";
 import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
-import { annotate } from "./phonetics.js";
 import { renderGrammarGuide } from "./api.js";
 import { linkify, longestWord } from "./util.js";
 import { highlightEnding, matchDialogueLines } from "./grammar-match.js";
@@ -352,7 +351,7 @@ function diaryStep(day, step, prog) {
   }
   if (step === 2) return `${prog.revealed ? "" : `<p>先不看字，听完再打开文稿。</p>`}${playerHtml({ id: `day-${day.day}`, lines: day.lines, lang: "ko", hideText: !prog.revealed, collapseTools: true })}${prog.revealed ? "" : `<button type="button" class="secondary" data-act="reveal-diary" data-day="${day.day}">盲听完成，打开文稿</button>`}<div class="bar"><button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="2"${prog.revealed ? "" : " disabled"}>下一步</button></div>`;
   if (step === 3) return day.grammar.map((item) => grammarCard(item, day.day, day.lines)).join("") + `<button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="3">下一步</button>`;
-  if (step === 4) return `<p>可以跟读今天的关键句，也可以去咖啡馆把同一场景说完。两条路完成一条即可。</p>${day.keyLines.map((index) => { const links = annotate(day.lines[index].text || "", "ko", []); rememberLinks(`day-${day.day}:${index}`, links); return `<article class="card"><p>${esc(day.lines[index].text)}</p><p class="muted">${esc(day.lines[index].zh)}</p>${links.length ? `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="day-${day.day}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>` : ""}<button type="button" data-act="shadow-start" data-text="${esc(day.lines[index].text)}" data-lang="ko" data-day="${day.day}">跟读这句</button></article>`; }).join("")}<div id="shadow-box">${ui.shadow.html || ""}</div><p><a class="primary" href="#/cafe/${day.cafe}">去咖啡馆：${esc(sceneById(day.cafe)?.title || "")}</a></p>${state.cafeDone[day.cafe] ? `<p class="pill">这个场景已经走完</p>` : ""}<button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="4">下一步</button>`;
+  if (step === 4) return `<p>可以跟读今天的关键句，也可以去咖啡馆把同一场景说完。两条路完成一条即可。</p>${day.keyLines.map((index) => `<article class="card key-line"><p class="key-line-ko">${esc(day.lines[index].text)}</p><p class="muted">${esc(day.lines[index].zh)}</p><button type="button" class="shadow-btn" data-act="shadow-start" data-text="${esc(day.lines[index].text)}" data-lang="ko" data-day="${day.day}">🎙 跟读这句</button></article>`).join("")}<div id="shadow-box">${ui.shadow.html || ""}</div><p><a class="primary" href="#/cafe/${day.cafe}">去咖啡馆：${esc(sceneById(day.cafe)?.title || "")}</a></p>${state.cafeDone[day.cafe] ? `<p class="pill">这个场景已经走完</p>` : ""}<button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="4">下一步</button>`;
   const missed = prog.missed || [];
   return `<p>${esc(day.recap)}</p><h2>今天的词</h2><div class="pills">${day.words.map((word) => `<span class="pill">${esc(word.word)} ${esc(word.zh)}</span>`).join("")}</div><h2>今天的句型</h2>${day.grammar.map((item) => `<p><b>${esc(item.title)}</b> ${esc(item.attach)}</p>`).join("")}<h2>还不熟的</h2>${missed.length ? `<div class="pills">${missed.map((word) => `<span class="pill">${esc(word)}</span>`).join("")}</div>` : `<p class="muted">这一天没有标出不熟的词。完成时，跟读里读错的词也会自动进生词本。</p>`}<button type="button" class="primary" data-act="finish-day" data-day="${day.day}">完成今天，打卡并打开下一天</button>`;
 }
@@ -608,7 +607,7 @@ function practice(query) {
     ${mode === "listen" ? `<button type="button" data-act="say" data-text="${esc(item.word)}" data-lang="${lang()}">播放词语</button><div class="choices">${choices.map((choice) => `<button type="button" data-act="practice" data-mode="listen" data-word="${esc(item.word)}" data-choice="${esc(choice)}" data-right="${choice === (item.zh || item.meaning)}">${esc(choice)}</button>`).join("")}</div>` : ""}
     ${mode === "write" ? `<p>${esc(item.zh || item.meaning)}</p><div class="choices">${bank.slice(0, 4).map((choice) => `<button type="button" data-act="practice" data-mode="write" data-word="${esc(item.word)}" data-choice="${esc(choice.word)}" data-right="${choice.word === item.word}">${esc(choice.word)}</button>`).join("")}</div>` : ""}
     ${mode === "type" ? `<p>${esc(item.zh || item.meaning)}</p><input id="type-answer" placeholder="输入词语"><button type="button" data-act="practice-type" data-word="${esc(item.word)}">核对</button>` : ""}
-    ${mode === "speak" ? `<p>${esc(item.word)}</p><button type="button" data-act="shadow-start" data-text="${esc(item.word)}" data-lang="${lang()}">跟读</button><div id="shadow-box">${ui.shadow.html || ""}</div>` : ""}
+    ${mode === "speak" ? `<p>${esc(item.word)}</p><button type="button" class="shadow-btn" data-act="shadow-start" data-text="${esc(item.word)}" data-lang="${lang()}">🎙 跟读</button><div id="shadow-box">${ui.shadow.html || ""}</div>` : ""}
     <p id="practice-out"></p>`);
 }
 
@@ -925,8 +924,7 @@ function practiceShadow(piece, seg, segLines, base, langName, prog) {
   </article>
   ${others.length ? `<div class="shadow-list">${others.map((i) => `<button type="button" class="shadow-line" data-act="shadow-pick" data-i="${i}">${esc(allLines[i]?.text || "")}</button>`).join("")}</div>` : ""}
   <p class="muted shadow-stats">🎧 已听 ${listened} 次 · 🎙 录了 ${recorded} 句 · ⭐ 收藏 ${favCount} 句</p>
-  <div id="shadow-box">${ui.shadow.html || ""}</div>
-  <p class="muted shadow-tip">✦ ${langName === "ko" ? "注意连音、收音，以及敬语还是半语。" : "注意连读、弱读和重音。落后大约半拍再开口。"}</p>`;
+  <div id="shadow-box">${ui.shadow.html || ""}</div>`;
 }
 
 // 复述只有语音一种:点圆圈说,小源听完接话。下面是这次对话的记录。
