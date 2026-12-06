@@ -41,8 +41,8 @@ test("listen page has transcript / practice / retell tabs", () => {
     assert.match(html, /倍速/);
     assert.match(html, /字幕/);
     assert.match(html, /回到当前句/);
-    // Four-step progress, not three.
-    assert.match(html, /练习进度 0\/4 步/);
+    // 四步不是三步:侧边卡片(练习进度 0/4 步)2026-12-06 按她要求删了,
+    // 四步模型改由练习页的四个步骤签断言(见下一个测试)。
     assert.doesNotMatch(html, /三步都点完成/);
     assert.doesNotMatch(html, /0 \/ 3/);
   } finally {
