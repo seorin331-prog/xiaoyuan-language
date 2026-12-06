@@ -1,5 +1,5 @@
 import { dayKey } from "./util.js";
-import { scheduleWord } from "./progress.js";
+import { applyGrade } from "./progress.js";
 import { VOICES } from "./voices.js";
 
 export const STORAGE_KEY = "xy.v2";
@@ -95,6 +95,15 @@ function normalize(raw) {
   next.settings.voices = { ...base.settings.voices, ...(raw.settings?.voices || {}) };
   next.hangul = { ...base.hangul, ...(raw.hangul || {}) };
   next.words = { ko: raw.words?.ko || [], en: raw.words?.en || [] };
+  // Due dates were deleted: old records carry due / interval fields that
+  // are stripped on load (same pattern as the subscriptions purge).
+  for (const lang of ["ko", "en"]) {
+    for (const word of next.words[lang]) {
+      delete word.due;
+      delete word.intervalIndex;
+      delete word.intervalDays;
+    }
+  }
   next.plans = raw.plans || {};
   next.stats = { ...base.stats, ...(raw.stats || {}) };
   next.diaryDays = raw.diaryDays || {};
@@ -139,8 +148,6 @@ function migrateLegacy(next, box) {
             sourceSentence: word.example || "",
             sourceLesson: word.source || "",
             created: word.created || dayKey(),
-            due: word.due || dayKey(),
-            intervalIndex: 0,
             lapses: 0,
             unstable: false,
           });
@@ -290,8 +297,6 @@ export function addWord(entry) {
     bookId: entry.bookId || "",
     streak: entry.streak || 0,
     wrongCount: entry.wrongCount || 0,
-    due: dayKey(),
-    intervalIndex: -1,
     lapses: 0,
     unstable: true,
     reviews: 0,
@@ -305,7 +310,7 @@ export function gradeWord(id, grade) {
   for (const lang of ["ko", "en"]) {
     const index = state.words[lang].findIndex((word) => word.id === id);
     if (index >= 0) {
-      state.words[lang][index] = scheduleWord(state.words[lang][index], grade, dayKey());
+      state.words[lang][index] = applyGrade(state.words[lang][index], grade, dayKey());
       save();
       return state.words[lang][index];
     }
