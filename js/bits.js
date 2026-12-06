@@ -25,34 +25,41 @@ export function bar(done, total) {
   return `<div class="meter"><span style="width:${width}%"></span></div><p class="muted">${done} / ${total}</p>`;
 }
 
-export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false }) {
+export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false }) {
   ui.piece = id || "";
   const cap = hideText ? "off" : ui.cap;
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
   const missingZh = !hideText && (lines || []).some((line) => !(line.zh || "").trim() && (line.text || "").trim());
+  // Diary step 2 blind listening: only the core controls, and the lines
+  // area becomes a compact progress readout instead of blank rows.
+  // Imported-materials pages never pass collapseTools, so they are untouched.
+  const blind = hideText && collapseTools;
+  const total = (lines || []).length;
+  const at = total ? Math.max(0, Math.min(ui.index, total - 1)) : 0;
+  const tools = `<button type="button" class="secondary" data-act="edit-toggle">${ui.editing ? "完成编辑" : "编辑字幕"}</button>
+      <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
+      <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
+      <button type="button" class="secondary" data-act="resegment">AI 重新分句</button>`;
   return `<section class="player" id="player" data-piece="${esc(id)}" data-lang="${lang}">
     <div class="bar player-controls">
       <button type="button" class="primary" data-act="play-all">播放</button>
       <button type="button" class="secondary" data-act="pause">暂停</button>
-      <button type="button" class="secondary" data-act="stop">停止</button>
+      ${blind ? "" : `<button type="button" class="secondary" data-act="stop">停止</button>`}
       <label class="player-progress">进度<input id="player-progress" type="range" min="0" max="100" value="0" aria-label="播放进度"></label>
       <span id="player-status" class="sub"></span>
       <label>语速<select data-act="rate">${[0.75, 1, 1.25].map((rate) => `<option value="${rate}" ${Number(ui.rate) === rate ? "selected" : ""}>${rate}×</option>`).join("")}</select></label>
-      <label>字幕<select data-act="cap" ${hideText ? "disabled" : ""}>
+      ${blind ? "" : `<label>字幕<select data-act="cap" ${hideText ? "disabled" : ""}>
         <option value="off" ${cap === "off" ? "selected" : ""}>关闭</option>
         <option value="src" ${cap === "src" ? "selected" : ""}>原文</option>
         <option value="bi" ${cap === "bi" ? "selected" : ""}>双语</option>
-      </select></label>
+      </select></label>`}
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
       ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${media}
-    <div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap, showLinks)).join("")}</div>
+    ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap, showLinks)).join("")}</div>`}
     <div class="bar">
-      <button type="button" class="secondary" data-act="edit-toggle">${ui.editing ? "完成编辑" : "编辑字幕"}</button>
-      <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
-      <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
-      <button type="button" class="secondary" data-act="resegment">AI 重新分句</button>
+      ${collapseTools ? `<button type="button" class="secondary" data-act="player-more">${ui.playerMore ? "收起" : "更多"}</button>${ui.playerMore ? tools : ""}` : tools}
       ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${ui.editing ? editHtml(id, lines) : ""}
