@@ -78,6 +78,8 @@ function draw() {
   ensureShell();
   paintChrome();
   const r = route();
+  // 称呼草稿只在我的页有效:离开就清掉,回来再看保存过的名字。
+  if (r.parts[0] !== "me") ui.nickDraft = null;
   // The book-plan sheet belongs to the books tab only: leaving the tab
   // closes it, so it never pops back open when you come back later.
   if (!(r.parts[0] === "words" && r.parts[1] === "books")) ui.bookPlan = null;
@@ -228,6 +230,9 @@ document.addEventListener("keydown", (event) => {
 // fires on blur, which is too late for a search pill).
 document.body.addEventListener("input", (event) => {
   if (event.target?.id === "grammar-search") onGrammarInput(event.target.value);
+  // 我的页的称呼输入框是非受控的:云端状态一变整页就会重画,打了一半的字
+  // 会被按 state 重建的输入框清掉。先把草稿记在 ui 里,重画时用草稿回填。
+  if (event.target?.id === "nick") ui.nickDraft = event.target.value;
 });
 
 document.body.addEventListener("change", (event) => {
