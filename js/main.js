@@ -1,6 +1,6 @@
 import { idbGet } from "./idb.js";
 import { setQuotaHandler } from "./audio.js";
-import { applyWordFilters, dispatch, onChange, onGrammarInput, setRenderer } from "./dispatch.js";
+import { applyWordFilters, dispatch, onChange, onGrammarInput, setRenderer, syncListenTime, updateBackFab } from "./dispatch.js";
 import { openQuota, closeSheet, ensureGrammarGuides } from "./sheets.js";
 import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
@@ -89,6 +89,7 @@ function draw() {
   hydrate();
   bindMapSlider();
   applyWordFilters();
+  updateBackFab();
 }
 
 function bindMapSlider() {
@@ -133,6 +134,12 @@ async function hydrate() {
   // 听力页:后台补齐这一段的分段和预习词,补好了就重画一次。
   if (await ensureListenFlow()) draw();
   const media = document.getElementById("media");
+  // 转录页的时间行:原音频一就绪就填总时长,播的时候跟着走。
+  if (media) {
+    media.addEventListener("loadedmetadata", () => syncListenTime(media), { once: true });
+    media.addEventListener("timeupdate", () => syncListenTime(media));
+    if (media.readyState >= 1) syncListenTime(media);
+  }
   if (!media?.dataset.media || media.src) return;
   try {
     const blob = await idbGet(media.dataset.media);
@@ -179,6 +186,9 @@ document.body.addEventListener("input", (event) => {
 document.body.addEventListener("change", (event) => {
   if (event.target?.dataset?.act || event.target?.dataset?.planDate || event.target?.id === "progress-file" || event.target?.id === "word-search") onChange(event.target);
 });
+
+// 转录页的悬浮“回到当前”按钮:滚页面时重新算正在播的那句还在不在屏幕里。
+window.addEventListener("scroll", () => updateBackFab(), { passive: true });
 
 // Learn-card swipe: a horizontal swipe on a [data-learn-swipe] card moves
 // to the next/previous card, same as the on-screen buttons. The click that
