@@ -74,7 +74,7 @@ export function dayUnlocked(state, day) {
 
 export function lessonDone(progress) {
   const steps = progress?.steps || [];
-  return [0, 1, 2, 3].every((step) => steps.includes(step));
+  return [0, 1, 2].every((step) => steps.includes(step));
 }
 
 export function diaryDone(progress) {
