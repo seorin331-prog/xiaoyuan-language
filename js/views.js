@@ -304,7 +304,27 @@ function storyPage() {
   const typed = story.words.join(", ") || words().map((word) => word.word).join(", ");
   const types = ["日常故事", "旅行日记", "职场对话", "面试场景", "新闻短文", "校园生活"];
   const status = story.status || "文章由共享豆包服务生成。韩语按 TOPIK 1–6 严格控制难度，英语按 CEFR 等级生成。点击朗读可听语音。";
-  return `<div class="eyebrow">VOCABULARY → STORY</div><h1 class="page-title">用自己的词汇生成文章</h1><p class="page-desc">选语言、文章类型和难度。韩语按 TOPIK 1–6 判定水平，英语按 CEFR 等级。目标词会在文中高亮，也可以直接朗读。</p><div class="card"><div class="grid two"><label>学习语言<select id="storyLang" data-act="story-lang" style="display:block;width:100%;margin-top:6px"><option value="ko" ${storyLang === "ko" ? "selected" : ""}>韩语</option><option value="en" ${storyLang === "en" ? "selected" : ""}>英语</option></select></label><label>文章类型<select id="storyType" style="display:block;width:100%;margin-top:6px">${types.map((type) => `<option ${type === story.type ? "selected" : ""}>${type}</option>`).join("")}</select></label><label>难度<select id="storyLevel" style="display:block;width:100%;margin-top:6px">${storyLevels(storyLang).map(([value, label]) => `<option value="${value}" ${value === level ? "selected" : ""}>${label}</option>`).join("")}</select></label><label>要练习的词汇</label></div><textarea id="storyWords" rows="3" style="width:100%;margin-top:12px" placeholder="输入单词，用逗号或空格分开；也可从我的单词带入">${esc(typed)}</textarea><div class="bar"><button type="button" class="primary" data-act="generate-story">✦ 生成文章</button><button type="button" class="secondary" data-act="read-story" ${story.text ? "" : "disabled"}>🔊 朗读</button><button type="button" class="secondary" data-act="stop">■ 停止</button></div><p id="storyStatus" class="sub">${esc(status)}</p>${story.text ? `<article class="card bodycopy" id="storyResult">${highlightStory(story.text, story.words).html}</article>` : `<div id="storyResult"></div>`}</div>`;
+  return `<div class="eyebrow">VOCABULARY → STORY</div><h1 class="page-title">用自己的词汇生成文章</h1><p class="page-desc">选语言、文章类型和难度。韩语按 TOPIK 1–6 判定水平，英语按 CEFR 等级。目标词会在文中高亮，也可以直接朗读。</p><div class="card"><div class="grid two"><label>学习语言<select id="storyLang" data-act="story-lang" style="display:block;width:100%;margin-top:6px"><option value="ko" ${storyLang === "ko" ? "selected" : ""}>韩语</option><option value="en" ${storyLang === "en" ? "selected" : ""}>英语</option></select></label><label>文章类型<select id="storyType" style="display:block;width:100%;margin-top:6px">${types.map((type) => `<option ${type === story.type ? "selected" : ""}>${type}</option>`).join("")}</select></label><label>难度<select id="storyLevel" style="display:block;width:100%;margin-top:6px">${storyLevels(storyLang).map(([value, label]) => `<option value="${value}" ${value === level ? "selected" : ""}>${label}</option>`).join("")}</select></label><label>要练习的词汇</label></div><textarea id="storyWords" rows="3" style="width:100%;margin-top:12px" placeholder="输入单词，用逗号或空格分开；也可从我的单词带入">${esc(typed)}</textarea><div class="bar"><button type="button" class="primary" data-act="generate-story">✦ 生成文章</button><button type="button" class="secondary" data-act="read-story" ${story.text ? "" : "disabled"}>🔊 朗读</button><button type="button" class="secondary" data-act="stop">■ 停止</button></div><p id="storyStatus" class="sub">${esc(status)}</p>${story.text ? `<article class="card bodycopy" id="storyResult">${highlightStory(story.text, story.words).html}</article>${storyExtras(story)}` : `<div id="storyResult"></div>`}</div>`;
+}
+
+// 生成文章的附加块,顺序固定:整篇中文翻译在文章下面,韩语再加本文语法。
+// 英语只有翻译,没有语法。内容都存在 ui.story 里,重画也不会丢。
+function storyExtras(story) {
+  const zhLines = (story.zh || "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const zh = story.zhState === "failed"
+    ? `<p><button type="button" class="secondary" data-act="story-retry-zh">翻译没取到，点一下重试</button></p>`
+    : zhLines.length
+      ? zhLines.map((line, i) => (i === 0 ? `<p><b>${esc(line)}</b></p>` : `<p>${esc(line)}</p>`)).join("")
+      : `<p class="muted">正在翻译…</p>`;
+  const zhBlock = `<article class="card story-zh" id="storyZh"><h2>中文翻译</h2>${zh}</article>`;
+  if (story.lang !== "ko") return zhBlock;
+  const points = story.grammar || [];
+  const grammar = story.grammarState === "failed"
+    ? `<p><button type="button" class="secondary" data-act="story-retry-grammar">语法没取到，点一下重试</button></p>`
+    : points.length
+      ? points.map((point) => `<div class="story-grammar-point"><b>${esc(point.pattern)}</b><p>${esc(point.note)}</p></div>`).join("")
+      : `<p class="muted">正在整理语法…</p>`;
+  return `${zhBlock}<article class="card story-grammar" id="storyGrammar"><h2>本文语法</h2>${grammar}</article>`;
 }
 
 function hangul() {
