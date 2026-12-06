@@ -30,9 +30,10 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
   const cap = hideText ? "off" : ui.cap;
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
   const missingZh = !hideText && (lines || []).some((line) => !(line.zh || "").trim() && (line.text || "").trim());
-  // Diary step 2 blind listening: only the core controls, and the lines
-  // area becomes a compact progress readout instead of blank rows.
-  // Imported-materials pages never pass collapseTools, so they are untouched.
+  // Diary step 2 blind listening and the listen flow: only the core
+  // controls, and the lines area becomes a compact progress readout
+  // instead of blank rows. The imported-material detail page never passes
+  // collapseTools, so it keeps the full player.
   const blind = hideText && collapseTools;
   const total = (lines || []).length;
   const at = total ? Math.max(0, Math.min(ui.index, total - 1)) : 0;
