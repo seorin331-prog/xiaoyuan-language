@@ -331,6 +331,15 @@ test("diary page: the side card is gone entirely", () => {
   assert.match(html, /01 · 走进剧情/);
 });
 
+test("home today-diary card: no N/6 progress, button says 开始今天的旅程", () => {
+  const html = render(route("#/"));
+  assert.match(html, /今日日记/);
+  assert.match(html, /开始今天的旅程/);
+  assert.doesNotMatch(html, /开始今天的六步/);
+  assert.doesNotMatch(html, /已完成 \d\/6 步/);
+  assert.match(html, /TOPIK/);
+});
+
 test("wordbook detail: a book opens even when its language is not the active one", async () => {
   // The books tab lists both languages, so 看词书 must not reject a book
   // just because the learner is currently on the other side.
