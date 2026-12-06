@@ -5,6 +5,7 @@ import {
   buildChoices,
   completeDates,
   dayComplete,
+  filterWordList,
   learnBatch,
   nextLearnRound,
   pickDistractors,
@@ -149,7 +150,7 @@ test("todayTasks counts remaining new words and due reviews", () => {
   assert.equal(tasks.dueEn, 1, "words without a meaning are not quizable");
 });
 
-test("planProgress and weekReport: learned/mastered, weekly counts, 错词榜", () => {
+test("planProgress and weekReport: learned/mastered, weekly counts", () => {
   const state = {
     words: {
       ko: [
@@ -169,6 +170,23 @@ test("planProgress and weekReport: learned/mastered, weekly counts, 错词榜", 
   const report = weekReport(state, "2026-01-03");
   assert.equal(report.learnedWeek, 3, "only book words learned in the last 7 days");
   assert.equal(report.reviewedWeek, 3, "lastReviewed within the last 7 days, 12-28 included");
-  assert.deepEqual(report.wrongTop.map((item) => item.word), ["go", "오다", "먹다"]);
-  assert.equal(report.wrongTop[0].wrongCount, 5);
+});
+
+// 错词榜 is gone (it became the 常错的 filter in the 词库 tab); the
+// underlying wrongCount data is now consumed by filterWordList.
+test("filterWordList: familiarity statuses and 常错的", () => {
+  const list = [
+    { word: "가다", streak: 0, wrongCount: 0 },
+    { word: "오다", streak: 1, wrongCount: 1 },
+    { word: "먹다", streak: 2, wrongCount: 3 },
+    { word: "보다", streak: 0, wrongCount: 2 },
+    { word: "go", streak: 2, wrongCount: 0 },
+  ];
+  assert.deepEqual(filterWordList(list, "all").map((word) => word.word), ["가다", "오다", "먹다", "보다", "go"]);
+  assert.deepEqual(filterWordList(list, "新词").map((word) => word.word), ["가다", "보다"]);
+  assert.deepEqual(filterWordList(list, "眼熟").map((word) => word.word), ["오다"]);
+  assert.deepEqual(filterWordList(list, "掌握").map((word) => word.word), ["먹다", "go"]);
+  assert.deepEqual(filterWordList(list, "wrong").map((word) => word.word), ["먹다", "보다"], "wrongCount >= 2; missed once is not 常错");
+  assert.deepEqual(filterWordList(list, "nope"), list);
+  assert.deepEqual(filterWordList(null, "掌握"), []);
 });
