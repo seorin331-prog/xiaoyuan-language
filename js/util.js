@@ -90,6 +90,34 @@ export function linkify(text, lang, extra = {}) {
   return html;
 }
 
+// 卡拉 OK 估词:把一句的词按词长分摊到整句时长里,算出 elapsed 时刻
+// 正在读第几个词。没有真人时间戳,只是估计,别当精确值用。
+export function wordIndexAt(lengths, elapsed, duration) {
+  const lens = (lengths || []).map((n) => Math.max(0, Number(n) || 0));
+  const total = lens.reduce((a, b) => a + b, 0);
+  if (!lens.length || !total || !Number.isFinite(duration) || duration <= 0) return -1;
+  if (!Number.isFinite(elapsed) || elapsed < 0) return -1;
+  if (elapsed >= duration) return lens.length - 1;
+  let acc = 0;
+  for (let i = 0; i < lens.length; i++) {
+    const start = (acc / total) * duration;
+    acc += lens[i];
+    const end = (acc / total) * duration;
+    if (elapsed >= start && elapsed < end) return i;
+  }
+  return lens.length - 1;
+}
+
+// 跟读卡片里的重点词没得挑时,标这句里最长的词,卡片上总有一个词亮着。
+export function longestWord(text, lang) {
+  const re = lang === "ko" ? /[가-힣]+/g : /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+  let best = "";
+  for (const match of String(text || "").matchAll(re)) {
+    if (match[0].length > best.length) best = match[0];
+  }
+  return best;
+}
+
 export function tokenize(text) {
   return String(text || "")
     .toLowerCase()
