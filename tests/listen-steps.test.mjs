@@ -62,13 +62,23 @@ test("practice tab has four steps per segment with #N indicator", () => {
     assert.match(step0, /影子跟读/);
     assert.match(step0, /小源正在从这段里挑值得学的词/);
     assert.match(step0, /practice-next/);
-    // Step 1 盲听: slim controls, tools behind 更多, 听不懂 button.
+    // Step 1 盲听:和转录一样的完整播放条(时间行 + 循环/上一句/▶/下一句/
+    // 倍速/字幕,没有分段钮);字幕工具还是藏在“更多”后面;听不懂是悬浮钮;
+    // 回到当前也露出来。
     const step1 = render(route(`#/listen/${lessonId}/practice?seg=0&step=1`));
     assert.match(step1, /下一步/);
     assert.match(step1, /更多/);
     assert.doesNotMatch(step1, /编辑字幕/);
     assert.match(step1, /正在听第 1 句，共/);
     assert.match(step1, /听不懂/);
+    assert.match(step1, /listen-missed-fab/);
+    assert.match(step1, /上一句/);
+    assert.match(step1, /下一句/);
+    assert.match(step1, /倍速/);
+    assert.match(step1, /字幕/);
+    assert.match(step1, /data-act="blind-play"/);
+    assert.doesNotMatch(step1, /data-act="listen-seg-btn"/);
+    assert.match(step1, /listen-back-fab/);
     // Step 2 精听: tapping a sentence opens the detail sheet, so the rows
     // carry sentence-detail instead of the old 讲解 button.
     const step2 = render(route(`#/listen/${lessonId}/practice?seg=0&step=2`));
@@ -183,7 +193,7 @@ test("dispatch imports openSheet (regression: #N progress sheet)", () => {
   const dispatch = readFileSync(new URL("../js/dispatch.js", import.meta.url), "utf8");
   const importLine = dispatch.match(/import \{([^}]*)\} from "\.\/sheets\.js"/)?.[1] || "";
   const imported = new Set(importLine.split(",").map((name) => name.trim()).filter(Boolean));
-  for (const fn of ["openSheet", "closeSheet", "openExplain", "openListenSentence", "openWord", "playAudioUrl", "playSay", "saveFromSheet", "fillExplain", "fillGrammarExplain", "openLink"]) {
+  for (const fn of ["openSheet", "closeSheet", "openListenSentence", "openWord", "playAudioUrl", "playSay", "saveFromSheet", "fillExplain", "fillGrammarExplain", "openLink"]) {
     assert.ok(imported.has(fn), `dispatch.js must import ${fn} from sheets.js`);
   }
 });
