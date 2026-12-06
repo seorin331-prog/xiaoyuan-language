@@ -102,6 +102,28 @@ test("mergeRecords: diary days, checkins and lessons union", () => {
   assert.ok(merged.lessons.other, "a lesson only on the cloud side is kept");
 });
 
+test("mergeRecords: diary completedAt survives the merge", () => {
+  const local = record({
+    diaryDays: {
+      1: { steps: [0, 1, 2, 3, 4, 5], missed: [], revealed: true, completedAt: "2026-12-05T10:00:00.000Z" },
+      2: { steps: [0, 1, 2, 3, 4, 5], missed: [], revealed: true, completedAt: "2026-12-04T09:00:00.000Z" },
+      3: { steps: [0, 1], missed: [], revealed: false },
+    },
+  });
+  const cloud = record({
+    diaryDays: {
+      1: { steps: [0, 1], missed: ["x"], revealed: false },
+      2: { steps: [0, 1, 2, 3, 4, 5], missed: [], revealed: true, completedAt: "2026-12-06T08:00:00.000Z" },
+      3: { steps: [0, 1], missed: [], revealed: false },
+    },
+  });
+  const merged = mergeRecords(local, cloud);
+  assert.equal(merged.diaryDays[1].completedAt, "2026-12-05T10:00:00.000Z", "completedAt kept when only one side has it");
+  assert.deepEqual(merged.diaryDays[1].steps, [0, 1, 2, 3, 4, 5]);
+  assert.equal(merged.diaryDays[2].completedAt, "2026-12-04T09:00:00.000Z", "the earlier completion date wins when both sides have one");
+  assert.ok(!("completedAt" in merged.diaryDays[3]), "no completedAt key when neither side finished the day");
+});
+
 test("mergeRecords: words take the higher familiarity, nickname follows mergeNickname", () => {
   const local = record({
     words: {
