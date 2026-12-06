@@ -9,7 +9,6 @@ export const ui = {
   mood: "happy",
   cheer: null,
   mapPage: null,
-  quiz: { i: 0, correct: 0, done: false, rate: 0 },
   review: 0,
   flipped: false,
   chatScene: "",
