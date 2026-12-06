@@ -869,9 +869,10 @@ function practiceBlind(piece, segLines, base, langName) {
   const revealedLine = reveal >= 0 ? allLines[reveal] : null;
   // 盲听也用和转录一样的完整播放条(时间行 + 循环/上一句/▶/下一句/倍速/
   // 字幕,没有分段钮);字幕工具还是藏在“更多”后面。playerHtml 只留文稿
-  // 进度行和工具行,原来的瘦控制条不画了。
+  // 进度行和工具行,原来的瘦控制条不画了。文稿糊着也能看见(blurText),
+  // 点了不读,听不懂那句才露出来。
   return `${listenPlayerbar(piece, segLines, { playAct: "blind-play", base })}
-  ${playerHtml({ id: piece.id, lines: segLines, lang: langName, hideText: true, collapseTools: true, hideControls: true, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind, base, segPlay: true })}
+  ${playerHtml({ id: piece.id, lines: segLines, lang: langName, hideText: true, collapseTools: true, hideControls: true, blurText: true, mediaKey: piece.mediaKey, mediaKind: piece.mediaKind, base, segPlay: true })}
   <button type="button" class="listen-missed-fab" data-act="listen-missed" data-id="${esc(piece.id)}" aria-label="听不懂">👂 听不懂</button>
   <div class="bar blind-actions">
     ${reveal >= 0 && revealedLine ? `<span class="pill">第 ${reveal - base + 1} 句：${esc(revealedLine.text || "")}</span>` : `<span class="muted">正在播哪句没听懂，就点「听不懂」，那句会露出来，精听时也会标出来。</span>`}
@@ -1003,7 +1004,7 @@ function importer() {
   const ko = lang() === "ko";
   const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>${name === "YouTube" ? "有字幕可转写" : "尚未连接"}</em></span>`).join("");
   return page(ko ? "韩语转写" : "英语转写", "导入", `<div class="import-hero"><span class="import-face">${xiaoyuan("happy")}</span><div><p class="import-tagline">把你喜欢的内容拿来学，听起来才不累 ⛵</p><p class="sub">最重要的不是替你挑教材，而是让你把本来就关心的内容拿来学。内容有吸引力，才更容易反复听、反复练。</p><p class="import-flow"><span>导入之后</span><b>转录完成</b><i>→</i><b>看字幕和翻译</b><i>→</i><b>按句重听</b><i>→</i><b>拆成小段练习</b></p></div></div>
-    <p class="sub">想直接挑文章？<a class="secondary" href="#/articles">去文章库</a>：VOA、BBC、TED、维基百科，打开网站自己挑，粘链接就抓正文。</p>
+    <p class="sub">想直接挑文章？<a class="secondary" href="#/articles">去文章库</a></p>
     <form id="import-form">
       <div class="import-grid">
         <section class="card import-card">
