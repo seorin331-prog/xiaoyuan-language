@@ -23,20 +23,6 @@ export function openQuota() {
   openSheet(`<header class="sheet-head"><h2>朗读额度已用完</h2></header><p>豆包语音合成的免费额度已经用完。本站已停止所有朗读请求，不会继续按量计费。跟读、生词、讲解和其他学习功能仍然可以免费使用。</p>`);
 }
 
-export function openLink(link) {
-  if (!link) return;
-  const lang = state.activeLang;
-  openSheet(`<header class="sheet-head"><h2>${esc(link.kind)} · ${esc(link.phrase)}</h2></header>
-    <p>${esc(link.why)}</p>
-    <p class="rule">${esc(link.rule)}</p>
-    <p class="muted">表面读法：${esc(link.surface || link.fast)}</p>
-    <p>再听一个例子：${esc(link.example)}</p>
-    <div class="bar">
-      <button type="button" class="secondary" data-act="say" data-text="${esc(link.slow)}" data-lang="${lang}" data-rate="0.75">慢速</button>
-      <button type="button" class="secondary" data-act="say" data-text="${esc(link.fast)}" data-lang="${lang}" data-rate="1">正常语速</button>
-    </div>`);
-}
-
 // Play the dictionary's native audio; if it fails (the dictionary host
 // often refuses the file), fall back to TTS automatically instead of
 // leaving the user with a dead button.
