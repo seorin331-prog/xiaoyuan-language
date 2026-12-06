@@ -1253,6 +1253,8 @@ export function applyWordFilters() {
   const query = (document.getElementById("word-search")?.value || "").toLowerCase();
   const filter = ui.wordFilter || "all";
   const allowed = filter === "all" ? null : new Set(filterWordList(state.words?.[state.activeLang] || [], filter).map((word) => word.id));
+  const list = document.getElementById("word-list");
+  let visible = 0;
   document.querySelectorAll("#word-list .card").forEach((card) => {
     const textOk = !query || (card.dataset.text || "").toLowerCase().includes(query);
     let filterOk = true;
@@ -1261,7 +1263,23 @@ export function applyWordFilters() {
       filterOk = allowed.has(key);
     }
     card.hidden = !(textOk && filterOk);
+    if (!card.hidden) visible += 1;
   });
+  // A filter/search that matches nothing leaves an empty list with no
+  // explanation, so show one line saying what happened instead.
+  const total = list ? list.querySelectorAll(".card").length : 0;
+  let hint = document.getElementById("word-filter-empty");
+  if (list && total > 0 && visible === 0) {
+    if (!hint) {
+      hint = document.createElement("p");
+      hint.id = "word-filter-empty";
+      hint.className = "empty";
+      list.appendChild(hint);
+    }
+    hint.textContent = filter === "wrong" ? "还没有常错的词。答错两次以上的词会出现在这里。" : query ? "没有找到匹配的词。" : "这个筛选下还没有词。";
+  } else if (hint) {
+    hint.remove();
+  }
 }
 
 function addCollection() {
