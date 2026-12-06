@@ -5,7 +5,7 @@
 //   { bookId, lang, daily, targetDate, nextIndex,
 //     days: { [date]: { learned: bool, learnedCount: n, reviewed: bool, reviewedCount: n } } }
 
-import { dueWords, familiarity, isMastered, nextDay, prevDay, streakFrom } from "./progress.js";
+import { familiarity, isMastered, prevDay, streakFrom } from "./progress.js";
 
 export const DAILY_OPTIONS = [10, 20, 30, 50];
 export const DEFAULT_DAILY = 20;
@@ -105,29 +105,51 @@ export function meaningPool(bookWordLists, savedMeanings) {
 }
 
 // --- review ---------------------------------------------------------------
+// Review is user-chosen, never scheduled: there are no due dates. A word is
+// quizable when it has a Chinese meaning (otherwise there is nothing to
+// test it against). Priority inside any pool: 常错的 first, then words not
+// yet mastered, then mastered words to fill the rest.
+export function quizableWords(words) {
+  return (words || []).filter((word) => (word.meaning || "").trim());
+}
 
-export function dueReviewWords(state, lang, today) {
-  return dueWords(state.words?.[lang] || [], today).filter((word) => (word.meaning || "").trim());
+export function unmasteredCount(words) {
+  return quizableWords(words).filter((word) => familiarity(word) !== "掌握").length;
+}
+
+// scope: "all" | "wrong" | "unmastered" | "today" | "book".
+// For "book", opts.bookId limits the pool to one wordbook. count is a
+// number, or "all" for no cap. today is a "YYYY-MM-DD" key, needed only
+// for the "today" scope (words whose learnedDate is today).
+export function pickReviewPool(words, scope, count, today = "", opts = {}) {
+  const quizable = quizableWords(words);
+  let scoped = quizable;
+  if (scope === "wrong") scoped = quizable.filter((word) => (word.wrongCount || 0) >= 2);
+  else if (scope === "unmastered") scoped = quizable.filter((word) => familiarity(word) !== "掌握");
+  else if (scope === "today") scoped = quizable.filter((word) => word.learnedDate === today);
+  else if (scope === "book") scoped = quizable.filter((word) => word.bookId === opts.bookId);
+  const rank = (word) => ((word.wrongCount || 0) >= 2 ? 0 : familiarity(word) === "掌握" ? 2 : 1);
+  const ordered = [...scoped].sort((a, b) => rank(a) - rank(b));
+  if (count === "all") return ordered;
+  return ordered.slice(0, Math.max(0, count || 0));
 }
 
 export function reviewQuizKind(index) {
   return index % 2 === 0 ? "listen" : "meaning";
 }
 
-// A day counts as complete when today's new-word batch is done AND the
-// review side is done (either the review session finished, or there was
-// nothing due to review that day).
-export function dayComplete(plan, date, dueCount) {
+// A day counts as complete when today's new-word batch is done OR a review
+// round was finished that day — either one on its own is enough.
+export function dayComplete(plan, date) {
   const day = plan?.days?.[date];
-  if (!day?.learned) return false;
-  return Boolean(day.reviewed) || dueCount === 0;
+  return Boolean(day?.learned || day?.reviewed);
 }
 
 export function completeDates(state) {
   const dates = new Set();
   for (const plan of Object.values(state?.plans || {})) {
     for (const [date, day] of Object.entries(plan.days || {})) {
-      if (day.learned && day.reviewed) dates.add(date);
+      if (day.learned || day.reviewed) dates.add(date);
     }
   }
   return [...dates];
@@ -149,9 +171,9 @@ export function todayTasks(state, today) {
     if (day?.learned) newDone += day.learnedCount || 0;
     else newRemaining += plan.daily || DEFAULT_DAILY;
   }
-  const dueKo = dueReviewWords(state, "ko", today).length;
-  const dueEn = dueReviewWords(state, "en", today).length;
-  return { plans, newRemaining, newDone, dueKo, dueEn };
+  const unmasteredKo = unmasteredCount(state.words?.ko || []);
+  const unmasteredEn = unmasteredCount(state.words?.en || []);
+  return { plans, newRemaining, newDone, unmasteredKo, unmasteredEn };
 }
 
 export function planProgress(state, bookId, total) {
