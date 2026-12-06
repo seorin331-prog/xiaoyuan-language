@@ -18,6 +18,7 @@ function blank() {
     user: {
       id: "",
       nickname: "小源的同学",
+      nicknameAt: 0,
       createdAt: Date.now(),
       localSession: true,
       providers: {
