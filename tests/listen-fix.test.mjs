@@ -182,9 +182,83 @@ test("ensurePhrases falls back locally when AI fails, and retries on the next op
     assert.deepEqual(getPhrases(lessonId, 0), [{ text: "cup of", meaning: "一杯" }]);
     // 再打开一次:AI 再试一次(没锁死),还是失败,兜底没变就不重画。
     assert.equal(await ensurePhrases(lessonId, lines, "en"), false);
-    // AI 挑好的结果不再重跑。
-    state.listenPhrases[lessonId] = { 0: [{ text: "a cup of tea", meaning: "一杯茶" }], at: Date.now() };
+    // AI 挑好的完整结果不再重跑(8 句都有短语)。
+    state.listenPhrases[lessonId] = { ...fallbackPhrases(lessonId, lines, "en"), at: Date.now() };
     assert.equal(await ensurePhrases(lessonId, lines, "en"), false);
+  } finally {
+    if (hadDocument) globalThis.document = prevDocument;
+    else delete globalThis.document;
+    importData(before);
+  }
+});
+
+test("ensurePhrases tops up a stale sparse stored entry instead of skipping it", async () => {
+  const before = exportData();
+  const hadDocument = "document" in globalThis;
+  const prevDocument = globalThis.document;
+  try {
+    globalThis.document = {};
+    // 旧版存下来的 AI 结果:只有第 0 句,没有 fallback 标记。
+    state.listenPhrases[lessonId] = {
+      0: [{ text: "a cup of tea", meaning: "一杯茶" }],
+      at: Date.now() - 86400000,
+    };
+    // 打开一次:缺的句子用本地兜底补齐,算一次变化,第 0 句原来的 AI 短语不动。
+    assert.equal(await ensurePhrases(lessonId, lines, "en"), true);
+    assert.deepEqual(getPhrases(lessonId, 0), [{ text: "a cup of tea", meaning: "一杯茶" }]);
+    for (let i = 0; i < lines.length; i++) {
+      assert.ok(getPhrases(lessonId, i).length >= 1, `line ${i} has a phrase`);
+    }
+    // 补完的不是兜底标记,下次打开不再重跑 AI。
+    assert.equal(state.listenPhrases[lessonId].fallback, undefined);
+    assert.equal(await ensurePhrases(lessonId, lines, "en"), false);
+  } finally {
+    if (hadDocument) globalThis.document = prevDocument;
+    else delete globalThis.document;
+    importData(before);
+  }
+});
+
+test("ensurePhrases leaves a complete stored AI entry untouched", async () => {
+  const before = exportData();
+  const hadDocument = "document" in globalThis;
+  const prevDocument = globalThis.document;
+  try {
+    globalThis.document = {};
+    // 8 句都有 AI 短语(带意思),没有 fallback 标记:完整的 AI 结果。
+    const complete = {};
+    for (let i = 0; i < lines.length; i++) {
+      complete[i] = [{ text: `phrase ${i}`, meaning: `意思 ${i}` }];
+    }
+    complete.at = Date.now();
+    state.listenPhrases[lessonId] = complete;
+    const snapshot = JSON.stringify(state.listenPhrases[lessonId]);
+    assert.equal(await ensurePhrases(lessonId, lines, "en"), false);
+    assert.equal(JSON.stringify(state.listenPhrases[lessonId]), snapshot);
+  } finally {
+    if (hadDocument) globalThis.document = prevDocument;
+    else delete globalThis.document;
+    importData(before);
+  }
+});
+
+test("transcript renders coloured underlines for all lines from a topped-up stale entry", async () => {
+  const before = exportData();
+  const hadDocument = "document" in globalThis;
+  const prevDocument = globalThis.document;
+  try {
+    globalThis.document = {};
+    state.lessons[lessonId] = { steps: [], replays: 0 };
+    // 旧版稀疏结果:只有第 0 句。
+    state.listenPhrases[lessonId] = {
+      0: [{ text: "a cup of tea", meaning: "一杯茶" }],
+      at: Date.now() - 86400000,
+    };
+    // 打开一次(走 hydrate 里 ensurePhrases 那条路):补齐并重画。
+    assert.equal(await ensurePhrases(lessonId, lines, "en"), true);
+    const html = render(route(`#/listen/${lessonId}/transcript`));
+    const marks = html.match(/class="key-phrase c[0-3]"/g) || [];
+    assert.ok(marks.length >= 8, `expected at least 8 phrase underlines, got ${marks.length}`);
   } finally {
     if (hadDocument) globalThis.document = prevDocument;
     else delete globalThis.document;
