@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { render } from "../js/views.js";
+import { dispatch, onChange } from "../js/dispatch.js";
+import { ui } from "../js/session.js";
 import { exportData, importData, state } from "../js/store.js";
+import { dayKey } from "../js/util.js";
 
 // Node smoke render: views.js imports cleanly in Node (blank state, no
 // localStorage), so the hub's three tabs and the old-page redirects can be
@@ -12,7 +16,7 @@ test("words hub: three tabs render, old pages redirect to hub tabs", () => {
   const today = render(route("#/words"));
   assert.match(today, /我的单词/);
   assert.match(today, /今天/);
-  assert.match(today, /词库/);
+  assert.match(today, /生词本/);
   assert.match(today, /词书/);
   assert.match(today, /选一本词书开始/);
   assert.doesNotMatch(today, /错词榜/);
@@ -92,16 +96,119 @@ test("stored subscriptions are dropped on load", () => {
   }
 });
 
-test("books tab: a book with no plan shows 开始背这本, never 这本背完了", () => {
+test("books tab: two-column grid of compact cards, plan lives in the sheet", () => {
   const before = exportData();
   try {
     const incoming = JSON.parse(before);
     incoming.plans = {};
     importData(JSON.stringify(incoming));
+    // Closed: cards show the book only — no inline settings or start buttons.
     const books = render(route("#/words/books"));
+    assert.match(books, /books-grid/);
+    assert.match(books, /book-card/);
+    assert.match(books, /open-book-plan/);
+    assert.doesNotMatch(books, /data-act="plan-daily"/);
+    assert.doesNotMatch(books, /data-plan-date/);
+    assert.doesNotMatch(books, /开始背这本/);
     assert.doesNotMatch(books, /这本背完了/);
-    assert.match(books, /开始背这本/);
+    // Open the sheet: no plan yet, so it offers 开始背这本 and never 这本背完了.
+    ui.bookPlan = "topik-1";
+    const sheet = render(route("#/words/books"));
+    assert.match(sheet, /book-sheet-bg/);
+    assert.match(sheet, /role="dialog"/);
+    assert.match(sheet, /每天新词/);
+    assert.match(sheet, /目标日期/);
+    assert.match(sheet, /开始背这本/);
+    assert.match(sheet, /看词书/);
+    assert.doesNotMatch(sheet, /这本背完了/);
   } finally {
+    ui.bookPlan = null;
+    importData(before);
+  }
+});
+
+test("book plan sheet: action button follows the book state", () => {
+  const before = exportData();
+  const today = dayKey();
+  const openSheet = (plans) => {
+    const incoming = JSON.parse(exportData());
+    incoming.plans = plans;
+    importData(JSON.stringify(incoming));
+    ui.bookPlan = "topik-1";
+    return render(route("#/words/books"));
+  };
+  try {
+    // No plan: 开始背这本, never 这本背完了.
+    let html = openSheet({});
+    assert.match(html, /开始背这本/);
+    assert.doesNotMatch(html, /这本背完了/);
+    // Plan, today's batch not done: 继续今天的学习.
+    html = openSheet({ "topik-1": { bookId: "topik-1", lang: "ko", daily: 20, targetDate: "", nextIndex: 0, days: {} } });
+    assert.match(html, /继续今天的学习/);
+    // Today's batch done: 今天的新词背完了 + 去复习.
+    html = openSheet({ "topik-1": { bookId: "topik-1", lang: "ko", daily: 20, targetDate: "", nextIndex: 20, days: { [today]: { learned: true, learnedCount: 20, reviewed: false, reviewedCount: 0 } } } });
+    assert.match(html, /今天的新词背完了/);
+    assert.match(html, /去复习/);
+    // Whole book done (nextIndex past the book's 894 words): 这本背完了.
+    html = openSheet({ "topik-1": { bookId: "topik-1", lang: "ko", daily: 20, targetDate: "", nextIndex: 894, days: {} } });
+    assert.match(html, /这本背完了/);
+    // 看词书 is always in the sheet.
+    assert.match(html, /看词书/);
+  } finally {
+    ui.bookPlan = null;
+    importData(before);
+  }
+});
+
+test("book plan sheet: changing 每天新词 saves the plan and keeps the sheet open; closing clears it", async () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.plans = {};
+    importData(JSON.stringify(incoming));
+    ui.bookPlan = "topik-1";
+    await dispatch("plan-daily", { dataset: { id: "topik-1", daily: "30" } });
+    assert.equal(state.plans["topik-1"]?.daily, 30);
+    assert.equal(ui.bookPlan, "topik-1");
+    let html = render(route("#/words/books"));
+    assert.match(html, /book-sheet-bg/);
+    assert.match(html, /class="on" data-act="plan-daily" data-id="topik-1" data-daily="30"/);
+    // Changing the target date also saves and keeps the sheet open.
+    onChange({ dataset: { planDate: "topik-1" }, value: "2027-03-01" });
+    assert.equal(state.plans["topik-1"]?.targetDate, "2027-03-01");
+    assert.equal(ui.bookPlan, "topik-1");
+    html = render(route("#/words/books"));
+    assert.match(html, /book-sheet-bg/);
+    assert.match(html, /value="2027-03-01"/);
+    // Close the sheet.
+    await dispatch("close-book-plan", { dataset: {} });
+    assert.equal(ui.bookPlan, null);
+    assert.doesNotMatch(render(route("#/words/books")), /book-sheet-bg/);
+  } finally {
+    ui.bookPlan = null;
+    importData(before);
+  }
+});
+
+test("book plan sheet: same markup on desktop and mobile — CSS switches the presentation", () => {
+  const before = exportData();
+  try {
+    ui.bookPlan = "topik-1";
+    // One markup for both viewports: backdrop + dialog + settings + actions.
+    const html = render(route("#/words/books"));
+    assert.match(html, /book-sheet-bg/);
+    assert.match(html, /role="dialog"/);
+    assert.match(html, /每天新词/);
+    assert.match(html, /目标日期/);
+    assert.match(html, /开始背这本/);
+    // Narrow screens: bottom sheet; wide screens: centered dialog.
+    const css = readFileSync(new URL("../css/app.css", import.meta.url), "utf8");
+    assert.match(css, /\.book-sheet-bg\s*\{[^}]*place-items:\s*end center/);
+    const wide = css.indexOf("@media (min-width: 621px)");
+    assert.ok(wide >= 0, "wide-screen media query exists");
+    assert.match(css.slice(wide, wide + 200), /\.book-sheet-bg\s*\{\s*place-items:\s*center;\s*\}/);
+  } finally {
+    ui.bookPlan = null;
     importData(before);
   }
 });
