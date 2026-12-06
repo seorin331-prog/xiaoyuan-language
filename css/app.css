@@ -88,9 +88,6 @@ a, a:hover, a:visited { text-decoration: none; }
 .module-copy { min-width: 0; }
 .module-copy b, .module-copy small, .module-copy em { display: block; overflow-wrap: anywhere; }
 .module-copy small, .module-copy em { font-style: normal; color: #6d7b72; font-size: 12px; margin-top: 4px; }
-.badge-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-.badge { text-align: center; }
-.badge .scene { border-radius: 16px; margin-bottom: 8px; }
 .empty-state { text-align: center; padding: 12px 8px 4px; }
 .empty-state .scene, .empty-state .xiaoyuan { width: 132px; margin: 0 auto 8px; }
 .cheer { background: #fffdf8; border-radius: 16px; padding: 10px 14px; margin: 12px 0; }
@@ -128,7 +125,6 @@ a, a:hover, a:visited { text-decoration: none; }
   .hero-art, .page-hero .scene { width: 120px; }
   .module, .scene-card { grid-template-columns: 72px minmax(0, 1fr); }
   .module-art { width: 72px; }
-  .badge-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #sheet .modal { max-width: 100%; }
 }
 @media (min-width:900px) {
@@ -649,3 +645,43 @@ body {
   .practice-step { font-size: 12px; }
   .retell-orb { width: 140px; height: 140px; }
 }
+
+/* ---- 2026-12-06: 全站灰底文字改可爱 (用户:不要灰底) ----
+   灰米色底 (#f0efe9/#eeede6/#f7f6f1/#e8e7df) 的字都换成粉/薄荷/奶油底,
+   只改颜色和边框,不动布局、尺寸和文案。底下的旧规则还留在文件前面,
+   这里的覆盖在后面,同名选择器以后面的为准;功能状态 (.active/.done/
+   .correct/.wrong/.selected/.on/锁定/禁用) 的规则更具体,仍然赢。
+   结构面 (页面底、侧边栏、卡片白底、播放条容器、弹窗遮罩、toast) 不动。 */
+/* 日记步骤签 / 练习步骤签:灰米 -> 淡粉。 */
+.steps button, .steps a { background: #FDE8EE; color: #687168; }
+/* 转录页每句的工具条 (复制/编辑句子/AI 讲解/收藏):灰米 -> 淡粉。 */
+.sentence-tools button { background: #FDE8EE; color: #6d3140; }
+/* 字幕编辑页的上移/下移:灰米 -> 淡粉;禁用时半透明,还是看得出不能点。 */
+.edit-move button { background: #FDE8EE; color: #6d3140; }
+.edit-move button:disabled { opacity: .45; }
+/* 练习步骤圆点、已听 N 次徽章:灰米 -> 薄荷 (进度类用薄荷)。 */
+.practice-step .step-no { background: #cdeeda; color: #355a43; }
+.shadow-count { background: #cdeeda; color: #355a43; }
+/* 分段选择器、语言切换:灰米底 -> 淡粉底 (里面的选中项还是白底/绿底)。 */
+.seg { background: #FDE8EE; }
+.langswitch { background: #FDE8EE; }
+/* 意群小标签:灰米 -> 淡粉。 */
+.chunk-chip { background: #FDE8EE; color: #6d3140; }
+/* 内容小卡片:灰米 -> 奶油底 + 粉色虚线边。 */
+.chunk-card { background: #fffdf8; border: 1px dashed #F6C9D4; }
+.fav-sentence { background: #fffdf8; border: 1px dashed #F6C9D4; }
+.shadow-line { background: #fffdf8; border: 1px dashed #F6C9D4; }
+.word-example { background: #fffdf8; border: 1px dashed #F6C9D4; }
+.grammar-dialogue-line { background: #fffdf8; border: 1px dashed #F6C9D4; }
+.import-sub { background: #fffdf8; border: 1px dashed #F6C9D4; }
+.question { background: #fffdf8; border: 1px dashed #F6C9D4; }
+/* 词汇卡片:灰米 -> 奶油底 + 淡粉实线边 (格子里一排,实线比虚线安静)。 */
+.vocab-card { background: #fffdf8; border: 1px solid #f6c9d4; }
+/* 练习进度小圆点:灰米 -> 粉色 (亮起的还是绿色)。 */
+.progress-dots .dot { background: #F6C9D4; }
+/* 侧边栏底部小卡片、聊天框:灰米 -> 奶油/淡粉。 */
+.side-foot { background: #fff8ef; border: 1px dashed #F6C9D4; }
+.chat { background: #FDEEF0; }
+/* 弹窗右上角的 ×:灰米圆底 -> 淡粉圆底。 */
+.modal-x { background: #FDE8EE; color: #6d3140; }
+
