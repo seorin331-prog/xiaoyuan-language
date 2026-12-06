@@ -279,7 +279,19 @@ async function run(act, el) {
   if (act === "toggle-view") { state.settings.view = state.settings.view === "grid" ? "list" : "grid"; save(); return render(); }
   if (act === "queue") return queue(el.dataset.id);
   if (act === "passive-play") return playPassive();
-  if (act === "save-nick") { state.user.nickname = document.getElementById("nick")?.value.trim() || "小源的同学"; state.user.localSession = true; save(); toast("已保存在这台设备"); return render(); }
+  if (act === "save-nick") {
+    // 输入框是打一半的草稿,刚被整页重画重建过也有 ui.nickDraft 兜底:
+    // 每次按键都记了草稿,优先读它,再读输入框。nicknameAt 记下这次改名
+    // 的时间,云端拉取时按新旧决定哪边的名字赢。
+    const typed = (ui.nickDraft ?? document.getElementById("nick")?.value ?? "").trim();
+    state.user.nickname = typed || "小源的同学";
+    state.user.nicknameAt = Date.now();
+    state.user.localSession = true;
+    ui.nickDraft = null;
+    save();
+    toast("已保存在这台设备");
+    return render();
+  }
   if (act === "primary") { setPrimary(el.dataset.id); return render(); }
   if (act === "remove-device") { if (!removeDevice(el.dataset.id)) toast("当前这台设备不能移除"); return render(); }
   if (act === "favorite-voice") { state.settings.voices[el.dataset.lang] = { id: el.dataset.id, favorite: true }; save(); toast("已收藏这个音色"); return render(); }
