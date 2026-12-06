@@ -905,8 +905,17 @@ function currentPiece() {
 
 function loadPiece(id) {
   const piece = pieceById(id) || state.imports.find((item) => item.id === id);
-  if (!piece) return null;
-  return { ...piece, lang: piece.lang || "en", lines: state.edits[id] || piece.lines || [] };
+  if (piece) return { ...piece, lang: piece.lang || "en", lines: state.edits[id] || piece.lines || [] };
+  // Diary dialogue "pieces" (id `day-N`) live in catalog.diary, not in the
+  // lesson catalog or imports. The sentence sheet on a diary day resolves
+  // its piece through here (e.g. favouriting a diary line), so resolve
+  // them the same way currentPiece() does.
+  const dayMatch = /^day-(\d+)$/.exec(id || "");
+  if (dayMatch) {
+    const day = catalog.diary[Number(dayMatch[1]) - 1];
+    if (day) return { id: `day-${day.day}`, title: day.title, lang: "ko", lines: state.edits[`day-${day.day}`] || day.lines };
+  }
+  return null;
 }
 
 async function seekTo(percent) {
@@ -1459,8 +1468,14 @@ function toggleFavLine(el) {
     toast("已收藏这句，可以在精听的详情里找到它。");
   }
   save();
-  if (ui.sentenceSheet) openListenSentence(loadPiece(id), ui.sentenceSheet.lineIdx);
-  else render();
+  if (ui.sentenceSheet) {
+    // The sheet refresh must never throw: loadPiece can still return null
+    // for an id nothing resolves (then just flip the tapped button in place
+    // instead of re-rendering the sheet).
+    const piece = loadPiece(id);
+    if (piece) openListenSentence(piece, ui.sentenceSheet.lineIdx);
+    else el.textContent = state.listenFavs[key] ? "★ 已收藏" : "☆ 收藏这句";
+  } else render();
 }
 
 async function resegmentListenAction(el) {
