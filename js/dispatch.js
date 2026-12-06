@@ -1619,7 +1619,7 @@ async function retellSend(piece, text, { speakReply = false } = {}) {
 
 // 复述语音对话:先试浏览器自带的语音识别(快、免费,电脑 Chrome 能用);
 // 没有或失败了(手机上常见,微信内置浏览器就不支持),改用录音 + 服务端
-// 转文字(/api/stt,火山极速 ASR)。录音时再点一下圆圈就停,15 秒自动停。
+// 转文字(/api/stt,火山录音文件识别2.0)。录音时再点一下圆圈就停,15 秒自动停。
 async function retellTalk(el) {
   const piece = currentPiece();
   if (!piece) return;
