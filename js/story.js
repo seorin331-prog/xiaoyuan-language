@@ -52,3 +52,39 @@ ${rule}
   };
   return `Write an original language-learning text in English. Genre: ${type}. ${en[level] || en["A1 入门"]} Use every target word exactly as written at least once: ${list}. Make it 8-12 natural sentences. First line is a short title. No markdown, no Chinese translation. If a target word is above this level, still keep the rest of the text at the required level.`;
 }
+
+// Whole-article translation: one complete Simplified Chinese version of the
+// generated article, rendered BELOW the article (never interleaved). The
+// title stays the first line and every sentence keeps its own line, in the
+// same order, so the block reads as one whole translation.
+export function storyTranslatePrompt(lang, text) {
+  const language = lang === "ko" ? "韩语" : "英语";
+  return `把下面这篇${language}学习短文完整翻译成自然的简体中文。第一行是标题的译文，后面每句原文译成一行，顺序和原文一致，一句都不要漏，也不要多加句子。不要编号，不要 markdown，不要解释，不要多余文字：\n${text}`;
+}
+
+// Grammar used in the article (Korean only): only patterns that actually
+// appear in the text, one per line, strict "pattern | explanation" format,
+// at most 6 points, each explanation 1-2 sentences in Simplified Chinese.
+export function storyGrammarPrompt(text) {
+  return `列出下面这篇韩语短文里实际用到的主要语法点，最多 6 个。只列文中真正出现的语法，不要列文中没有的。严格按下面的格式返回，一行一个，不要多余文字，不要 markdown，不要编号：\n语法点 | 用 1–2 句话讲清这个语法的意思和用法\n${text}`;
+}
+
+// Parse a story-grammar answer into [{ pattern, note }]. Lines without a
+// usable "pattern | explanation" split are dropped, so a malformed answer
+// yields fewer points (or none) instead of garbage on the page.
+export function parseStoryGrammar(text) {
+  const out = [];
+  for (const raw of String(text || "").split(/\n+/)) {
+    // The prompt says no numbering, but answers often add "1. " anyway.
+    const line = raw.trim().replace(/^\d+\s*[.、:：)）\]]\s*/, "");
+    if (!line) continue;
+    const sep = line.indexOf("|") >= 0 ? "|" : line.search(/[:：]/) >= 0 ? line[line.search(/[:：]/)] : "";
+    if (!sep) continue;
+    const [pattern, ...rest] = line.split(sep);
+    const note = rest.join(sep).trim();
+    if (!pattern.trim() || !note) continue;
+    out.push({ pattern: pattern.trim(), note });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
