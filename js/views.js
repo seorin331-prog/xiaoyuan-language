@@ -725,7 +725,7 @@ function listenTranscript(piece, lines, segments, prog) {
   const seg = ui.listenSeg || 0;
   const chips = segments.map((group, i) => {
     const done = segmentDone(prog, i);
-    return `<a class="seg-chip${i === seg ? " current" : ""}${done ? " done" : ""}" href="#/listen/${esc(piece.id)}/practice?seg=${i}&step=0">分段 ${i + 1}${done ? " ✓" : ""}</a>`;
+    return `<button type="button" class="seg-chip${i === seg ? " current" : ""}${done ? " done" : ""}" data-act="goto-segment" data-seg="${i}" data-id="${esc(piece.id)}">分段 ${i + 1}${done ? " ✓" : ""}</button>`;
   }).join("");
   const rows = lines.map((line, index) => {
     const fav = !!state.listenFavs?.[lineKey(piece.id, index)];
@@ -752,7 +752,7 @@ function listenTranscript(piece, lines, segments, prog) {
         <button type="button" data-act="listen-more" aria-label="更多">•••</button>
       </div>
     </div>
-    <p class="muted">点一句就从这句开始连着读，读到全文末尾才停；想停就按暂停。点分段可以跳去练那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
+    <p class="muted">点一句就从这句开始连着读，读到全文末尾才停；想停就按暂停。点分段就滚到那一段。分段是小源按意思切的，不满意可以点「重新分段」。</p>
     ${translationNote(piece, lines)}
     <div class="transcript-lines">${rows}</div>
     ${piece.mediaKey ? `<audio id="media" class="media" data-media="${esc(piece.mediaKey)}" hidden></audio>` : ""}
