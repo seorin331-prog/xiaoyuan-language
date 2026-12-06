@@ -31,7 +31,7 @@ function crumb(name) {
     hangul: "韩语40音",
     diary: "小源的韩语日记",
     vocab: "我的单词",
-    review: "间隔复习",
+    review: "复习",
     library: "英语听力内容库",
     import: "导入资料",
     listen: "学习播放器",
