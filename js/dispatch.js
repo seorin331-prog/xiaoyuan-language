@@ -2,7 +2,6 @@ import { catalog, pieceById, sceneById } from "../content/index.js";
 import { loadedWordbooks, resetWordbookLoad, wordbookById } from "../content/wordbooks/index.js";
 import { resetGrammarLoad } from "../content/grammar/index.js";
 import { grammarListHtml } from "./views.js";
-import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, transcribeSpeech, translateLines } from "./api.js";
 import { isPlaying, loopSpeak, playbackPaused, playbackPosition, playbackText, setRate, setTimeupdateHandler, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
@@ -10,7 +9,7 @@ import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, fillGrammarExplain, openLink, openListenMore, openListenSentence, openPhrase, openSheet, openSubtitleSettings, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
+import { closeSheet, fillExplain, fillGrammarExplain, openListenMore, openListenSentence, openPhrase, openSheet, openSubtitleSettings, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, recognizeSpeech, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
@@ -101,7 +100,6 @@ async function run(act, el) {
   if (act === "play-audio") return playAudioUrl(el.dataset.url, el.dataset.text || "", el.dataset.lang || state.activeLang);
   if (act === "save-word") return saveFromSheet(el);
   if (act === "ai-explain") return fillExplain(el.dataset.text, el.dataset.zh, el.dataset.lang);
-  if (act === "link") return openLink(linksFor(el.dataset.piece, el.dataset.line)[Number(el.dataset.n)]);
   if (act === "explain") return explainCurrent(el);
   if (act === "stop") { const status = document.getElementById("player-status"); if (status) status.textContent = "已停止"; return stopAudio(); }
   if (act === "pause") {
@@ -530,7 +528,7 @@ async function startShadow(el) {
   if (!state.settings.shadowIntroSeen) {
     state.settings.shadowIntroSeen = true;
     save();
-    if (box) box.innerHTML = `<p>${shadowIntro(lang)}</p>`;
+    if (box) box.innerHTML = `<p>${shadowIntro()}</p>`;
   }
   const mic = await ensureMic();
   if (!mic.ok) {
@@ -541,7 +539,7 @@ async function startShadow(el) {
   try {
     const result = await runShadow({ text: el.dataset.text, lang, rate: ui.rate, mode: shadowMode });
     if (result.phase !== "said") {
-      if (box) box.innerHTML = `<p>${result.phase === "rhythm" ? "先听节奏。准备好后再跟一次。" : "原句听完了。现在再跟一次。"}</p><button type="button" data-act="shadow-start" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">再跟一次</button>`;
+      if (box) box.innerHTML = `<p>${result.phase === "rhythm" ? "先听节奏。准备好后再跟一次。" : "原句听完了。现在再跟一次。"}</p><button type="button" class="shadow-btn" data-act="shadow-start" data-text="${el.dataset.text}" data-lang="${lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">🎙 再跟一次</button>`;
       return;
     }
     showShadowResult(el, result.text, result.said || "", result.seconds || 0);
@@ -561,7 +559,7 @@ function showShadowResult(el, expected, said, seconds = 0) {
   ui.shadow.hard = scored.hard;
   ui.shadow.text = expected;
   const box = document.getElementById("shadow-box");
-  if (box) box.innerHTML = `${scored.html}<div class="bar"><button type="button" data-act="shadow-start" data-text="${expected}" data-lang="${el.dataset.lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">再跟一次</button><button type="button" data-act="save-hard" data-lang="${el.dataset.lang}" data-piece="${el.dataset.piece || ""}" data-day="${el.dataset.day || ""}">收下读错的词</button></div>${harderHint(el.dataset.lang, scored.score.pronunciation)}`;
+  if (box) box.innerHTML = `${scored.html}<div class="bar"><button type="button" class="shadow-btn" data-act="shadow-start" data-text="${expected}" data-lang="${el.dataset.lang}" data-day="${el.dataset.day || ""}" data-piece="${el.dataset.piece || ""}">🎙 再跟一次</button><button type="button" class="shadow-btn soft" data-act="save-hard" data-lang="${el.dataset.lang}" data-piece="${el.dataset.piece || ""}" data-day="${el.dataset.day || ""}">收下读错的词</button></div>${harderHint(el.dataset.lang, scored.score.pronunciation)}`;
   addShadow({ lang: el.dataset.lang, text: expected, said, pronunciation: scored.score.pronunciation, fluency: scored.score.fluency, piece: el.dataset.piece || "" });
   if (el.dataset.day) {
     const prog = diaryProgress(Number(el.dataset.day));
