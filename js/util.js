@@ -282,13 +282,146 @@ export function localExplain(line, lang) {
   };
 }
 
-export function highlightStory(text, words) {
-  let out = esc(text);
-  for (const word of [...words].sort((a, b) => b.length - a.length)) {
-    if (!word) continue;
-    const pattern = esc(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    out = out.replace(new RegExp(pattern, "giu"), (match) => `<mark>${match}</mark>`);
+// Story-generator highlighting: Korean verbs/adjectives match by stem +
+// conjugated ending, because the AI writes natural forms (있어요, 줘요, 해요)
+// instead of dictionary forms (있다, 주다, 하다). Matching works in jamo
+// space, from the END of a token: strip a valid verb ending, and the rest
+// must end with a stem variant — so 공부합니다 matches 하다 (공부하),
+// while 학교 never matches 하 (교 is not an ending) and 가방 never matches
+// 가 (방 is not). Jamo space is needed because endings fuse into the stem's
+// last syllable in real text: 합니다 is 하 + ㅂ니다, but the ㅂ lives as the
+// jongseong of 합, so the plain string "ㅂ니다" never occurs; in jamo space
+// 합니다 = ㅎㅏㅂㄴㅣㄷㅏ and the ending strips cleanly. The 관형사형 endings
+// obey their phonological rule: 은/을 only after a consonant-final stem
+// (있을), ㄴ/ㄹ only after a vowel-final one (갈) — so 가을 (autumn) never
+// matches 가다. 를 is not a verb ending at all (나를 must not match 나다).
+// Returns { html, matched } — matched = target words with >=1 highlight.
+function hangulParts(ch) {
+  const code = ch.charCodeAt(0) - 0xac00;
+  if (code < 0 || code > 11171) return null;
+  return { cho: Math.floor(code / 588), jung: Math.floor(code / 28) % 21, jong: code % 28 };
+}
+
+function hangulSyllable(cho, jung, jong) {
+  return String.fromCharCode(0xac00 + cho * 588 + jung * 28 + jong);
+}
+
+// Jamo tables (U+1100 choseong, U+1161 jungseong, U+11A8 jongseong).
+const JAMO_CHO = Array.from({ length: 19 }, (_, i) => String.fromCharCode(0x1100 + i));
+const JAMO_JUNG = Array.from({ length: 21 }, (_, i) => String.fromCharCode(0x1161 + i));
+const JAMO_JONG = Array.from({ length: 28 }, (_, i) => (i === 0 ? "" : String.fromCharCode(0x11a7 + i)));
+
+// Decompose a string into its jamo sequence; non-Hangul chars pass through.
+function toJamo(str) {
+  return [...str].map((ch) => {
+    const d = hangulParts(ch);
+    return d ? JAMO_CHO[d.cho] + JAMO_JUNG[d.jung] + JAMO_JONG[d.jong] : ch;
+  }).join("");
+}
+
+const verbEnding = (text, jong = null) => ({ j: toJamo(text), jong });
+const STORY_VERB_ENDINGS = [
+  ...["다", "아요", "어요", "여요", "예요", "아", "어", "여",
+    "았어요", "었어요", "했어요", "았", "었",
+    "았는데", "었는데", "았는지", "었는지", "았다가", "었다가",
+    "았으면", "었으면", "았던", "었던", "았을", "었을",
+    "았어", "었어", "았지", "었지", "았다", "었다",
+    "는", "고", "지", "면", "는데", "니까",
+    "아서", "어서", "여서", "네요", "죠", "요", "네", "니", "게",
+    "도록", "려고", "자", "세요", "십시오",
+    "지만", "거나", "든지", "면서", "다가", "부터", "까지", "도", "만", "은데",
+  ].map((text) => verbEnding(text)),
+  verbEnding("은", 1), verbEnding("을", 1), // 은/을 need a consonant-final stem
+  // ㅂ/습 family: the ㅂ is the jongseong of the fused syllable (합/습),
+  // so these endings are built from jamo, not written as plain strings.
+  { j: JAMO_JONG[17] + toJamo("니다"), jong: 0 }, // ㅂ니다 (갑니다)
+  { j: JAMO_CHO[9] + JAMO_JUNG[18] + JAMO_JONG[17] + toJamo("니다"), jong: 1 }, // 습니다 (먹습니다)
+  { j: JAMO_JONG[17] + toJamo("니까"), jong: 0 }, // ㅂ니까
+  { j: JAMO_CHO[9] + JAMO_JUNG[18] + JAMO_JONG[17] + toJamo("니까"), jong: 1 }, // 습니까
+  { j: JAMO_JONG[4], jong: 0 }, // ㄴ (간)
+  { j: JAMO_JONG[8], jong: 0 }, // ㄹ (갈)
+];
+// Particles a Korean noun target may carry: 빵 → 빵을 still highlights,
+// 빵집 does not.
+const STORY_PARTICLES = new Set([
+  "은", "는", "이", "가", "을", "를", "에", "에서", "에게", "한테",
+  "로", "으로", "와", "과", "하고", "의", "도", "만", "부터", "까지",
+  "랑", "이랑", "아", "야", "에도", "에서도", "이다", "입니다", "이에요", "예요",
+]);
+
+// Jungseong indices (U+1161 base, verified against real syllables):
+// ㅜ=13, ㅝ=14, ㅡ=18, ㅏ=0, ㅓ=4, ㅗ=8.
+function koreanStemVariants(stem) {
+  const variants = new Set([stem]);
+  const last = stem[stem.length - 1];
+  const d = hangulParts(last);
+  if (!d) return [...variants];
+  if (d.jung === 13 && d.jong === 0) variants.add(stem.slice(0, -1) + hangulSyllable(d.cho, 14, 0)); // 주 → 줘
+  if (last === "하") {
+    variants.add(stem.slice(0, -1) + "해");
+    variants.add(stem.slice(0, -1) + "했");
   }
-  return out;
+  if (d.jung === 18 && d.jong === 0) {
+    // ㅡ-drop: 크 → 커, 예쁘 → 예뻐 (ㅏ after ㅏ/ㅗ, else ㅓ).
+    const prev = stem.length > 1 ? hangulParts(stem[stem.length - 2]) : null;
+    const vowel = prev && (prev.jung === 0 || prev.jung === 8) ? 0 : 4;
+    variants.add(stem.slice(0, -1) + hangulSyllable(d.cho, vowel, 0));
+  }
+  // ㅆ past fusion for vowel-final stems: 가 → 갔, 줘 → 줬, 커 → 컸.
+  // (Non-occurring forms like 줐/큳 are harmless: they never appear in text.)
+  for (const variant of [...variants]) {
+    const tail = hangulParts(variant[variant.length - 1]);
+    if (tail && tail.jong === 0) variants.add(variant.slice(0, -1) + hangulSyllable(tail.cho, tail.jung, 20));
+  }
+  return [...variants];
+}
+
+function verbEndingFits(ending, variant) {
+  if (ending.jong == null) return true;
+  const tail = hangulParts(variant[variant.length - 1]);
+  if (!tail) return true;
+  return ending.jong === 1 ? tail.jong !== 0 : tail.jong === 0;
+}
+
+export function highlightStory(text, words) {
+  const targets = [...new Set((words || []).filter(Boolean))];
+  const matchers = targets.map((word) => {
+    const koVerb = /다$/.test(word) && /[\uac00-\ud7a3]/.test(word);
+    const ko = /[\uac00-\ud7a3]/.test(word);
+    return {
+      word, koVerb, ko,
+      variants: koVerb ? koreanStemVariants(word.slice(0, -1)).map((variant) => ({ text: variant, jamo: toJamo(variant) })) : null,
+    };
+  });
+  const matched = new Set();
+  const html = String(text ?? "").split(/(\s+)/).map((part) => {
+    if (!part || /^\s+$/.test(part)) return esc(part);
+    const lead = part.match(/^[^\p{L}\p{N}]+/u)?.[0] || "";
+    const trail = part.match(/[^\p{L}\p{N}]+$/u)?.[0] || "";
+    const core = part.slice(lead.length, part.length - trail.length);
+    if (!core) return esc(part);
+    const coreJamo = toJamo(core);
+    const hits = matchers.filter((m) => {
+      if (m.koVerb) {
+        return m.variants.some((variant) => {
+          if (coreJamo === variant.jamo) return true;
+          for (const ending of STORY_VERB_ENDINGS) {
+            if (coreJamo.length <= ending.j.length || !coreJamo.endsWith(ending.j)) continue;
+            if (!verbEndingFits(ending, variant.text)) continue;
+            if (coreJamo.slice(0, -ending.j.length).endsWith(variant.jamo)) return true;
+          }
+          return false;
+        });
+      }
+      if (m.ko) {
+        return core === m.word || (core.startsWith(m.word) && STORY_PARTICLES.has(core.slice(m.word.length)));
+      }
+      return core.toLowerCase() === m.word.toLowerCase();
+    });
+    if (!hits.length) return esc(part);
+    hits.forEach((m) => matched.add(m.word));
+    return `${esc(lead)}<mark>${esc(core)}</mark>${esc(trail)}`;
+  }).join("");
+  return { html, matched: targets.filter((word) => matched.has(word)) };
 }
 
