@@ -2,21 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { render } from "../js/views.js";
 
-// 文章库入口改成按钮样式(2026-12-06):导入页那行字一个字不动,
-// “去文章库”是 secondary 按钮;文章库页每个来源卡片里的
+// 文章库入口改成按钮样式(2026-12-06):导入页只留一句
+// “想直接挑文章？去文章库”,“去文章库”是 secondary 按钮;文章库页每个来源卡片里的
 // “打开网站自己挑”也是 secondary 按钮,不再是纯文本。
 const route = (hash) => {
   const [path, query] = hash.replace(/^#\/?/, "").split("?");
   return { parts: path.split("/").filter(Boolean), query: new URLSearchParams(query || "") };
 };
 
-test("import page: the 文章库 link is a button, line text unchanged", () => {
+test("import page: the 文章库 link is a button, line is just the question + button", () => {
   const html = render(route("#/import"));
   // 按钮样式的链接,点它还是去 #/articles。
   assert.match(html, /<a class="secondary" href="#\/articles">去文章库<\/a>/);
-  // 整行字一个字不动。
-  assert.match(html, /想直接挑文章？/);
-  assert.match(html, /VOA、BBC、TED、维基百科，打开网站自己挑，粘链接就抓正文。/);
+  // 整行只剩一句问话 + 按钮,后面那段来源介绍删掉了。
+  assert.match(html, /想直接挑文章？<a class="secondary" href="#\/articles">去文章库<\/a><\/p>/);
+  assert.doesNotMatch(html, /VOA、BBC、TED、维基百科，打开网站自己挑，粘链接就抓正文。/);
 });
 
 test("articles page: each source has a button that opens its site in a new tab", () => {
