@@ -86,13 +86,28 @@ const AUTH_ERROR_ZH = [
 ];
 
 // Supabase returns English errors; the site shows plain Chinese instead.
+// Never surface the raw message: database errors read like
+// 'insert or update on table "user_progress" violates foreign key …'.
 export function translateAuthError(error) {
   const message = String(error?.message || error || "");
   for (const [en, zh] of AUTH_ERROR_ZH) if (message.includes(en)) return zh;
   if (/network|fetch|Failed to fetch|Load failed|offline/i.test(message)) {
     return "网络连不上云端，学习记录还保存在这台设备。";
   }
-  return message ? `登录失败：${message}` : "登录失败，请检查网络后重试。";
+  return "登录失败，请检查邮箱密码后重试。";
+}
+
+// Sync failures (reconcile / debounced push) get their own wording: no
+// "登录失败" prefix and no raw database text.
+export function translateSyncError(error) {
+  const message = String(error?.message || error || "");
+  if (/network|fetch|Failed to fetch|Load failed|offline/i.test(message)) {
+    return "网络连不上云端，学习记录还保存在这台设备。";
+  }
+  if (/foreign key|permission denied|row-level security|42501|JWT|expired|invalid token/i.test(message)) {
+    return "账号出了点问题，请退出后重新登录，学习记录还保存在这台设备。";
+  }
+  return "同步失败，学习记录还保存在这台设备，稍后再试。";
 }
 
 export function formatSyncTime(ts) {
@@ -205,7 +220,7 @@ export async function reconcile() {
     }
     return { ok: true, action: decision.action };
   } catch (error) {
-    setCloud({ status: "failed", message: translateAuthError(error) });
+    setCloud({ status: "failed", message: translateSyncError(error) });
     return { ok: false, reason: "failed", error };
   }
 }
@@ -225,7 +240,7 @@ function schedulePush() {
       await pushCloudRow(client, currentUser.id);
       setCloud({ status: "synced", lastSyncAt: Date.now(), message: "" });
     } catch (error) {
-      setCloud({ status: "failed", message: translateAuthError(error) });
+      setCloud({ status: "failed", message: translateSyncError(error) });
     }
   }, PUSH_DEBOUNCE_MS);
 }
