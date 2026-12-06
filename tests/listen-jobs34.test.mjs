@@ -40,13 +40,13 @@ test("shadowing step renders one card at a time like the p3 screenshot", () => {
     assert.match(html, /shadow-list/);
     assert.match(html, /data-act="shadow-pick"/);
     assert.match(html, /🎧 已听 0 次 · 🎙 录了 0 句 · ⭐ 收藏 0 句/);
-    // 旧的模式按钮没了,发音小标签也没了,提示语还在。
+    // 旧的模式按钮没了,发音小标签没了,底下那行发音提示也没了。
     assert.doesNotMatch(html, /放慢/);
     assert.doesNotMatch(html, /缩短/);
     assert.doesNotMatch(html, /先听完再跟/);
     assert.doesNotMatch(html, /先抓节奏/);
     assert.doesNotMatch(html, /link-pill/);
-    assert.match(html, /shadow-tip/);
+    assert.doesNotMatch(html, /shadow-tip/);
   } finally {
     importData(before);
   }
