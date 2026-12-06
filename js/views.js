@@ -349,8 +349,7 @@ function dayCard(day, title) {
   const name = `<span class="day-title">${esc(title || "")}</span>`;
   if (!open) {
     const note = "🔒";
-    const hint = `完成第 ${day - 1} 天后可以开始`;
-    return `<article class="day locked" title="${esc(hint)}">${number}${name}<small>${note}</small></article>`;
+    return `<article class="day locked">${number}${name}<small>${note}</small></article>`;
   }
   const progress = `${(state.diaryDays[day]?.steps || []).length}/6`;
   return `<a class="day ${done ? "done" : ""} ${current ? "current" : ""}" href="#/diary/${day}/0">${number}${name}<small>${done ? "✓" : progress}</small></a>`;
