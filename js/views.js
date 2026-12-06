@@ -1019,7 +1019,7 @@ function importer() {
       <section class="card import-card">
         <h3>✦ 自己定制</h3>
         <p class="sub">没有现成材料？写一段文字，或者让 AI 按场景生成一段原创练习。只做英语和韩语，免费、无限用。</p>
-        <div class="grid-3"><label class="field-label" for="gen-scene">场景<input id="gen-scene" placeholder="场景，例如问路"></label><label class="field-label" for="gen-topic">话题<input id="gen-topic" placeholder="话题"></label><label class="field-label" for="gen-level">难度<select id="gen-level">${(ko ? ["TOPIK 1", "TOPIK 2"] : ["A1", "A2", "B1", "B2", "C1", "C2"]).map((level) => `<option>${level}</option>`).join("")}</select></label></div>
+        <div class="grid-3"><label class="field-label" for="gen-scene">场景<input id="gen-scene" placeholder="场景，例如问路"></label><label class="field-label" for="gen-topic">话题<input id="gen-topic" placeholder="话题"></label><label class="field-label" for="gen-level">难度<select id="gen-level">${(ko ? ["TOPIK 1", "TOPIK 2", "TOPIK 3", "TOPIK 4", "TOPIK 5", "TOPIK 6"] : ["A1", "A2", "B1", "B2", "C1", "C2"]).map((level) => `<option>${level}</option>`).join("")}</select></label></div>
         <div class="bar"><button type="button" class="primary" data-act="generate">按场景生成</button></div>
       </section>
     </form>
