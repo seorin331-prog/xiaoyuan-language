@@ -53,7 +53,7 @@ export async function transcribeFile(file, lang) {
 }
 
 // 复述语音对话的服务端转文字:浏览器录音(15 秒以内)发到 /api/stt,火山
-// 极速 ASR 识别后返回原文。浏览器自带的语音识别不可用或失败时才走这条路。
+// 录音文件识别2.0 识别后返回原文。浏览器自带的语音识别不可用或失败时才走这条路。
 export async function transcribeSpeech(blob, lang) {
   if (!blob || !blob.size) throw new Error("没有录到声音。");
   if (blob.size > 2.5 * 1024 * 1024) throw new Error("这段录音太长了，说短一点再试。");
