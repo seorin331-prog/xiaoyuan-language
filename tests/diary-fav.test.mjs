@@ -71,7 +71,7 @@ test("favoriting a diary line refreshes the sheet to ★ 已收藏 with no error
     const el = favEl("day-4", LINE_IDX);
     await dispatch("fav-line", el);
     assert.ok(state.listenFavs[`day-4:${LINE_IDX}`], "favorite is stored");
-    assert.equal(env.toastEl.textContent, "已收藏这句，可以在精听的详情里找到它。");
+    assert.equal(env.toastEl.textContent, "已收藏这句，可以在学习模块的「我的收藏」里找到它。");
     assert.match(env.sheetEl.innerHTML, /★ 已收藏/, "sheet refreshes to the favorited state");
     assert.doesNotMatch(env.toastEl.textContent, /Cannot read properties/);
     // Second tap un-favorites through the same path.
@@ -114,7 +114,7 @@ test("favoriting a normal catalog piece still works (control)", async () => {
     const el = favEl(LESSON_ID, 0);
     await dispatch("fav-line", el);
     assert.ok(state.listenFavs[`${LESSON_ID}:0`], "favorite is stored");
-    assert.equal(env.toastEl.textContent, "已收藏这句，可以在精听的详情里找到它。");
+    assert.equal(env.toastEl.textContent, "已收藏这句，可以在学习模块的「我的收藏」里找到它。");
     assert.match(env.sheetEl.innerHTML, /★ 已收藏/, "sheet refreshes to the favorited state");
     await dispatch("fav-line", el);
     assert.equal(state.listenFavs[`${LESSON_ID}:0`], undefined, "second tap removes the favorite");
