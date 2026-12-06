@@ -14,7 +14,7 @@ import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, ope
 import { denialText, ensureMic, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
-import { buildChoices, dueReviewWords, ensurePlan, filterWordList, meaningPool, nextLearnRound, planDay, reviewQuizKind } from "./study-plan.js";
+import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, pickReviewPool, planDay, reviewQuizKind } from "./study-plan.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
 import { dayKey, download, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
@@ -134,6 +134,11 @@ async function run(act, el) {
   if (act === "say-word") return sayWord(el);
   if (act === "review-pick") return pickReview(el.dataset.choice);
   if (act === "review-grade") return gradeReview(Number(el.dataset.grade));
+  if (act === "review-scope") { ui.reviewChoice.scope = el.dataset.scope || "all"; ui.reviewChoice.bookId = ""; return render(); }
+  if (act === "review-book") { ui.reviewChoice.scope = "book"; ui.reviewChoice.bookId = el.dataset.id || ""; return render(); }
+  if (act === "review-count") { ui.reviewChoice.count = el.dataset.count === "all" ? "all" : Number(el.dataset.count) || 20; return render(); }
+  if (act === "review-start") return startReview();
+  if (act === "review-again") { ui.reviewSession = null; return render(); }
   if (act === "print-vocab") return printVocab();
   if (act === "owl") return runOwl();
   if (act === "owl-fill") { const box = document.getElementById("owl-text"); if (box) box.value = el.dataset.text; return; }
@@ -488,9 +493,9 @@ function recordLearnWord(entry, lang, bookId, grade) {
   if (!item) return;
   if (!item.bookId) item.bookId = bookId;
   item.learnedDate = item.learnedDate || today;
-  if (grade === 2) { item.streak = Math.max(item.streak || 0, 1); item.intervalIndex = 0; item.due = today; item.unstable = false; }
-  if (grade === 1) { item.streak = 0; item.intervalIndex = 0; item.due = today; item.unstable = true; }
-  if (grade === 0) { item.streak = 0; item.wrongCount = (item.wrongCount || 0) + 1; item.intervalIndex = 0; item.due = today; item.unstable = true; item.lapses = (item.lapses || 0) + 1; }
+  if (grade === 2) { item.streak = Math.max(item.streak || 0, 1); item.unstable = false; }
+  if (grade === 1) { item.streak = 0; item.unstable = true; }
+  if (grade === 0) { item.streak = 0; item.wrongCount = (item.wrongCount || 0) + 1; item.unstable = true; item.lapses = (item.lapses || 0) + 1; }
   save();
 }
 
@@ -522,7 +527,6 @@ function gradeLearn(grade) {
   const day = planDay(plan, today);
   day.learned = true;
   day.learnedCount = session.total;
-  if (!dueReviewWords(state, session.lang, today).length) { day.reviewed = true; day.reviewedCount = 0; }
   session.done = true;
   save();
   toast("今天的新词都认识了 ✓");
@@ -545,6 +549,26 @@ async function sayWord(el) {
 }
 
 // --- test-first review session --------------------------------------------
+// The chooser picks the pool (scope + count, user-chosen); this builds the
+// quiz session from it. The pool is never scheduled — the same words can be
+// picked again in the next round.
+function startReview() {
+  const langName = state.activeLang;
+  const today = dayKey();
+  const choice = ui.reviewChoice;
+  const pool = pickReviewPool(state.words[langName] || [], choice.scope, choice.count, today, { bookId: choice.bookId });
+  if (!pool.length) return render();
+  const meaningPoolAll = meaningPool(
+    loadedWordbooks().filter((book) => book.lang === langName).map((book) => book.words),
+    (state.words[langName] || []).map((word) => word.meaning),
+  );
+  ui.reviewSession = {
+    lang: langName,
+    items: pool.map((word, index) => ({ id: word.id, word: word.word, lang: langName, meaning: word.meaning, example: word.example || "", kind: reviewQuizKind(index), choices: buildChoices(word.meaning, meaningPoolAll), picked: null, correct: null, graded: null, wrongCounted: false })),
+    i: 0, retry: [], done: false, total: pool.length, correct: 0, wrong: 0,
+  };
+  render();
+}
 
 function pickReview(choice) {
   const session = ui.reviewSession;
@@ -570,7 +594,7 @@ function gradeReview(grade) {
   if (!item) return render();
   gradeWord(item.id, grade);
   // A quiz miss was already counted once in pickReview; grade 0 counts it
-  // again inside scheduleWord, so undo the double count here.
+  // again inside applyGrade, so undo the double count here.
   if (item.wrongCounted && grade === 0) {
     const stored = findStoredWord(item.lang, item.word);
     if (stored) stored.wrongCount = Math.max(0, (stored.wrongCount || 0) - 1);
