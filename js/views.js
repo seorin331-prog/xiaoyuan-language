@@ -88,7 +88,7 @@ function home() {
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
     ${ko ? "" : `<div class="section-head"><h3>精选 ${catalog.lessons.length} 段 · A1—B1</h3><button type="button" class="ghost" data-go="#/library">全部内容 →</button></div><div class="modules">${catalog.lessons.map((item, index) => `<a class="card module" href="#/listen/${item.id}/0">${artCopy("cup", index, item.title, `${item.cefr} · ${item.theme} · 约 ${item.minutes} 分钟`, lessonDone(state.lessons[item.id]) ? "四步完成" : `${(state.lessons[item.id]?.steps || []).length}/4`)}</a>`).join("")}</div><div class="card"><div class="progress-top"><span>本周打卡</span><b>${weekDone}/7 天</b></div><div class="weekDays">${weekKeys().map((date) => `<span class="pill">${date.slice(8)} ${dates.has(date) ? "✓" : ""}</span>`).join(" ")}</div></div>`}
     <div class="section-head"><h3>我的单词</h3><button type="button" class="ghost" data-go="#/words/list">查看全部 →</button></div>
-    <div class="card">${preview.length ? preview.map((word) => `<button type="button" class="pill" data-act="word" data-word="${esc(word.word)}" data-lang="${lang()}">${esc(word.word)} · ${esc(word.meaning || "")}</button>`).join("　") : emptyState("vocab", "词库还是空的。去日记或听力里点一个词，小源会帮你收好。")}</div>`;
+    <div class="card">${preview.length ? preview.map((word) => `<button type="button" class="pill" data-act="word" data-word="${esc(word.word)}" data-lang="${lang()}">${esc(word.word)} · ${esc(word.meaning || "")}</button>`).join("　") : emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好。")}</div>`;
 }
 
 function studyPulse() {
@@ -164,21 +164,45 @@ function daysUntil(target, today) {
   return Math.round((new Date(y, m - 1, d) - new Date(ty, tm - 1, td)) / 86400000);
 }
 
+// Books tab: the card shows the book only (title, word count, progress).
+// The plan (daily count, target date, start button) lives in the bottom
+// sheet that opens when the card is tapped.
 function planBookCard(book) {
+  const progress = planProgress(state, book.id, book.count);
+  const pct = book.count ? Math.round((progress.learned / book.count) * 100) : 0;
+  return `<article class="card book-card" data-act="open-book-plan" data-id="${esc(book.id)}"><div class="plan-head"><b>${esc(book.title)}</b><span class="pill">${book.count} 个词</span></div>
+    <div class="progress"><span style="width:${pct}%"></span></div>
+    <p class="progress-top"><span>已学 ${progress.learned} · 掌握 ${progress.mastered}</span><b>${pct}%</b></p></article>`;
+}
+
+// Book-plan sheet on #/words/books. Rendered in the page (not the global
+// #sheet) so a settings change re-renders it still open on the same book:
+// plan-daily / plan-date save and call render(), and ui.bookPlan is still
+// set. Narrow screens get a bottom sheet; wide screens a centered dialog —
+// the markup is identical, only the CSS presentation switches.
+function bookPlanSheet() {
+  const book = wordbookById(ui.bookPlan || "");
+  if (!book) return "";
   const today = dayKey();
   const plan = state.plans?.[book.id];
-  const progress = planProgress(state, book.id, book.count);
   const doneToday = plan?.days?.[today]?.learned;
+  // No plan yet means nothing is done: remainingNewToday returns 0 without
+  // one, so an unstarted book must never show "这本背完了 ✓".
   const left = plan ? remainingNewToday(plan, book.count) : Infinity;
-  const pct = book.count ? Math.round((progress.learned / book.count) * 100) : 0;
   const until = daysUntil(plan?.targetDate, today);
-  return `<article class="card plan-card"><div class="plan-head"><b>${esc(book.title)}</b><span class="pill">${book.count} 个词</span></div>
+  const action = left <= 0
+    ? `<span class="pill">这本背完了 ✓</span>`
+    : doneToday
+      ? `<span class="pill">今天的新词背完了 ✓</span><a class="secondary" href="#/review">去复习</a>`
+      : `<a class="primary" href="#/learn/${esc(book.id)}">${plan ? "继续今天的学习 →" : "开始背这本 →"}</a>`;
+  return `<div class="book-sheet-bg"><div class="modal book-sheet" role="dialog" aria-modal="true" aria-label="${esc(book.title)} · 背词计划"><button type="button" class="modal-x" data-act="close-book-plan" aria-label="关闭">×</button>
+    <header class="book-sheet-head"><h2>${esc(book.title)}</h2><span class="pill">${book.count} 个词</span></header>
     <p class="sub">${esc(book.desc)}</p>
-    <div class="progress"><span style="width:${pct}%"></span></div>
-    <p class="progress-top"><span>已学 ${progress.learned} · 已掌握 ${progress.mastered}</span><b>${pct}%</b></p>
-    <div class="bar"><span class="sub">每天新词</span>${DAILY_OPTIONS.map((n) => `<button type="button" class="${plan?.daily === n ? "primary" : "secondary"}" data-act="plan-daily" data-id="${esc(book.id)}" data-daily="${n}">${n}</button>`).join("")}</div>
-    <div class="bar"><label>目标日期 <input type="date" data-plan-date="${esc(book.id)}" value="${esc(plan?.targetDate || "")}"></label>${until !== null ? `<span class="pill">${until < 0 ? "已过目标日期" : until === 0 ? "就是今天" : `还有 ${until} 天`}</span>` : ""}</div>
-    <div class="bar">${left <= 0 ? `<span class="pill">这本背完了 ✓</span>` : doneToday ? `<span class="pill">今天的新词背完了 ✓</span><a class="secondary" href="#/review">去复习</a>` : `<a class="primary" href="#/learn/${esc(book.id)}">${plan ? "继续今天的学习 →" : "开始背这本 →"}</a>`}<a class="ghost" href="#/wordbook/${esc(book.id)}">看词书</a></div></article>`;
+    <div class="book-plan-box">
+      <div class="bar"><span class="book-plan-label">每天新词</span><div class="seg" role="group" aria-label="每天新词">${DAILY_OPTIONS.map((n) => `<button type="button" class="${(plan?.daily || 20) === n ? "on" : ""}" data-act="plan-daily" data-id="${esc(book.id)}" data-daily="${n}">${n}</button>`).join("")}</div></div>
+      <div class="bar"><label>目标日期 <input type="date" data-plan-date="${esc(book.id)}" value="${esc(plan?.targetDate || "")}"></label>${until !== null ? `<span class="pill">${until < 0 ? "已过目标日期" : until === 0 ? "就是今天" : `还有 ${until} 天`}</span>` : ""}</div>
+    </div>
+    <div class="bar">${action}<a class="ghost" href="#/wordbook/${esc(book.id)}">看词书</a></div></div></div>`;
 }
 
 // 我的单词 hub: one page, three tabs. #/words = 今天， #/words/list = 词库，
@@ -189,7 +213,7 @@ function planBookCard(book) {
 // English books and saved words with no extra branching.
 function wordsHub(tab) {
   const current = tab === "list" || tab === "books" ? tab : "today";
-  const tabs = [["today", "今天", "#/words"], ["list", "词库", "#/words/list"], ["books", "词书", "#/words/books"]];
+  const tabs = [["today", "今天", "#/words"], ["list", "生词本", "#/words/list"], ["books", "词书", "#/words/books"]];
   const bar = `<div class="tabs words-tabs">${tabs.map(([id, label, href]) => `<a class="${current === id ? "primary" : "secondary"}" href="${href}">${label}</a>`).join("")}</div>`;
   if (current === "list") return wordsListTab(bar);
   if (current === "books") return wordsBooksTab(bar);
@@ -211,7 +235,7 @@ function wordSourceLabel(word) {
 }
 
 function wordListHtml(list) {
-  if (!list.length) return emptyState("vocab", "词库还是空的。去日记或听力里点一个词，小源会帮你收好。");
+  if (!list.length) return emptyState("vocab", "生词本还是空的。去日记或听力里点一个词，小源会帮你收好。");
   return list.map((word) => `<article class="card" data-text="${esc(`${word.word} ${word.meaning}`)}" data-fam="${esc(familiarity(word))}" data-wrong="${word.wrongCount || 0}" data-word="${esc(word.word)}" data-lang="${esc(word.lang)}"><button type="button" class="word" data-act="word" data-word="${esc(word.word)}" data-lang="${word.lang}" data-sentence="${esc(word.sourceSentence || "")}"><b>${esc(word.word)}</b></button><p>${esc(word.meaning)}</p><small>${esc(wordSourceLabel(word))} · ${esc(familiarity(word))}</small></article>`).join("");
 }
 
@@ -226,8 +250,8 @@ function wordsBooksTab(bar) {
   const koBooks = wordbookMeta.filter((book) => book.lang === "ko");
   const enBooks = wordbookMeta.filter((book) => book.lang === "en");
   return page("MY WORDS", "我的单词", `${bar}<p class="page-desc">选一本词书，定好每天新词量。每天翻卡片记意思，不认识和模糊的会再来一轮，直到全部认识；想复习了，随时去复习。全部免费，不限量。</p>
-    <div class="section-head"><h3>韩语词书</h3></div><div class="cards">${koBooks.map(planBookCard).join("")}</div>
-    <div class="section-head"><h3>英语词书</h3></div><div class="cards">${enBooks.map(planBookCard).join("")}</div>`);
+    <div class="section-head"><h3>韩语词书</h3></div><div class="books-grid">${koBooks.map(planBookCard).join("")}</div>
+    <div class="section-head"><h3>英语词书</h3></div><div class="books-grid">${enBooks.map(planBookCard).join("")}</div>${bookPlanSheet()}`);
 }
 
 function learnPage(bookId) {
@@ -249,7 +273,7 @@ function learnPage(bookId) {
   const plan = ensurePlan(state, bookId, book.lang);
   const day = planDay(plan, today);
   if (day.learned) {
-    return page(book.lang === "ko" ? "한국어" : "ENGLISH", `${book.title} · 今天完成`, `<p>今天的 ${day.learnedCount || plan.daily} 个新词都认识了 ✓</p><p class="sub">不认识和模糊的词都记在词库里了，复习的时候再练一遍。</p><div class="bar"><a class="primary" href="#/review">去复习 →</a><a class="secondary" href="#/words/books">回我的单词</a></div>`);
+    return page(book.lang === "ko" ? "한국어" : "ENGLISH", `${book.title} · 今天完成`, `<p>今天的 ${day.learnedCount || plan.daily} 个新词都认识了 ✓</p><p class="sub">不认识和模糊的词都记在生词本里了，复习的时候再练一遍。</p><div class="bar"><a class="primary" href="#/review">去复习 →</a><a class="secondary" href="#/words/books">回我的单词</a></div>`);
   }
   let session = ui.learn;
   if (!session || session.bookId !== bookId || session.done) {
@@ -322,13 +346,13 @@ function diaryStep(day, step, prog) {
     const word = day.words[index];
     const saved = hasWord("ko", word.word);
     const marked = (prog.missed || []).includes(word.word);
-    return `<p class="sub">逐张学习今天的重点词。点卡片翻看词义，也可以左右用按钮切换。</p>${ui.notice ? `<p class="pill" id="vocab-status">${esc(ui.notice)}</p>` : ""}<div class="vocab-swipe" data-vocab-swipe><div class="vocab-swipe-top"><span class="pill">今日韩语词汇</span><span>${index + 1} / ${day.words.length}</span></div><article class="vocab-study-card" data-act="flip-vocab"><div class="vocab-card-front ${ui.flipped ? "hidden" : ""}"><small>轻触翻看词义</small><b>${esc(word.word)}</b><span>${esc(word.rom)}</span><small>${esc(word.pos)}</small></div><div class="vocab-card-back ${ui.flipped ? "" : "hidden"}"><b>${esc(word.word)}</b><p>${esc(word.zh)}</p><small>${esc(word.example)} · ${esc(word.exampleZh)}</small></div></article><div class="vocab-swipe-controls"><button type="button" class="secondary" data-act="vocab-move" data-dir="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button type="button" class="secondary" data-act="say" data-text="${esc(word.word)}" data-lang="ko">🔊 发音</button><button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="ko" data-day="${day.day}">${saved ? "已收藏 · 移除" : "＋ 加入词库"}</button><button type="button" class="secondary" data-act="miss-word" data-word="${esc(word.word)}" data-day="${day.day}" ${marked ? "disabled" : ""}>${marked ? "已标记复习" : "还不熟"}</button><button type="button" class="primary" data-act="vocab-move" data-dir="1" ${index === day.words.length - 1 ? "disabled" : ""}>下一个 →</button></div></div><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="1">这一步完成</button>`;
+    return `<p class="sub">逐张学习今天的重点词。点卡片翻看词义，也可以左右用按钮切换。</p>${ui.notice ? `<p class="pill" id="vocab-status">${esc(ui.notice)}</p>` : ""}<div class="vocab-swipe" data-vocab-swipe><div class="vocab-swipe-top"><span class="pill">今日韩语词汇</span><span>${index + 1} / ${day.words.length}</span></div><article class="vocab-study-card" data-act="flip-vocab"><div class="vocab-card-front ${ui.flipped ? "hidden" : ""}"><small>轻触翻看词义</small><b>${esc(word.word)}</b><span>${esc(word.rom)}</span><small>${esc(word.pos)}</small></div><div class="vocab-card-back ${ui.flipped ? "" : "hidden"}"><b>${esc(word.word)}</b><p>${esc(word.zh)}</p><small>${esc(word.example)} · ${esc(word.exampleZh)}</small></div></article><div class="vocab-swipe-controls"><button type="button" class="secondary" data-act="vocab-move" data-dir="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button type="button" class="secondary" data-act="say" data-text="${esc(word.word)}" data-lang="ko">🔊 发音</button><button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="ko" data-day="${day.day}">${saved ? "已收藏 · 移除" : "＋ 加入生词本"}</button><button type="button" class="secondary" data-act="miss-word" data-word="${esc(word.word)}" data-day="${day.day}" ${marked ? "disabled" : ""}>${marked ? "已标记复习" : "还不熟"}</button><button type="button" class="primary" data-act="vocab-move" data-dir="1" ${index === day.words.length - 1 ? "disabled" : ""}>下一个 →</button></div></div><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="1">这一步完成</button>`;
   }
   if (step === 2) return `${prog.revealed ? "" : `<p>先不看字，把对话听完。</p>`}${playerHtml({ id: `day-${day.day}`, lines: day.lines, lang: "ko", hideText: !prog.revealed })}${prog.revealed ? "" : `<button type="button" class="secondary" data-act="reveal-diary" data-day="${day.day}">盲听完成，打开文稿</button>`}<div class="bar"><button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="2">这一步完成</button></div>`;
   if (step === 3) return day.grammar.map((item) => grammarCard(item, day.day)).join("") + `<button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="3">这一步完成</button>`;
   if (step === 4) return `<p>可以跟读今天的关键句，也可以去咖啡馆把同一场景说完。两条路完成一条即可。</p>${day.keyLines.map((index) => { const links = annotate(day.lines[index].text || "", "ko", []); rememberLinks(`day-${day.day}:${index}`, links); return `<article class="card"><p>${esc(day.lines[index].text)}</p><p class="muted">${esc(day.lines[index].zh)}</p>${links.length ? `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="day-${day.day}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>` : ""}<button type="button" data-act="shadow-start" data-text="${esc(day.lines[index].text)}" data-lang="ko" data-day="${day.day}">跟读这句</button></article>`; }).join("")}<div id="shadow-box">${ui.shadow.html || ""}</div><p><a class="primary" href="#/cafe/${day.cafe}">去咖啡馆：${esc(sceneById(day.cafe)?.title || "")}</a></p>${state.cafeDone[day.cafe] ? `<p class="pill">这个场景已经走完</p>` : ""}<button type="button" class="primary" data-act="diary-next" data-day="${day.day}" data-step="4">这一步完成</button>`;
   const missed = prog.missed || [];
-  return `<p>${esc(day.recap)}</p><h2>今天的词</h2><div class="pills">${day.words.map((word) => `<span class="pill">${esc(word.word)} ${esc(word.zh)}</span>`).join("")}</div><h2>今天的句型</h2>${day.grammar.map((item) => `<p><b>${esc(item.title)}</b> ${esc(item.attach)}</p>`).join("")}<h2>还不熟的</h2>${missed.length ? `<div class="pills">${missed.map((word) => `<span class="pill">${esc(word)}</span>`).join("")}</div>` : `<p class="muted">这一天没有标出不熟的词。完成时，跟读里读错的词也会自动进词库。</p>`}<button type="button" class="primary" data-act="finish-day" data-day="${day.day}">完成今天，打卡并打开下一天</button>`;
+  return `<p>${esc(day.recap)}</p><h2>今天的词</h2><div class="pills">${day.words.map((word) => `<span class="pill">${esc(word.word)} ${esc(word.zh)}</span>`).join("")}</div><h2>今天的句型</h2>${day.grammar.map((item) => `<p><b>${esc(item.title)}</b> ${esc(item.attach)}</p>`).join("")}<h2>还不熟的</h2>${missed.length ? `<div class="pills">${missed.map((word) => `<span class="pill">${esc(word)}</span>`).join("")}</div>` : `<p class="muted">这一天没有标出不熟的词。完成时，跟读里读错的词也会自动进生词本。</p>`}<button type="button" class="primary" data-act="finish-day" data-day="${day.day}">完成今天，打卡并打开下一天</button>`;
 }
 
 function grammarCard(item, day) {
@@ -393,7 +417,7 @@ function wordbookCard(word, langName) {
   const saved = hasWord(langName, word.word);
   const stored = findStoredWord(langName, word.word);
   const mastered = stored && familiarity(stored) === "掌握";
-  return `<article class="card wordbook-card" data-act="word" data-book="1" title="点一下听发音" data-word="${esc(word.word)}" data-lang="${langName}" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}" data-text="${esc(`${word.word} ${word.zh}`)}"><button type="button" class="word" data-act="word" data-book="1" title="点一下听发音" data-word="${esc(word.word)}" data-lang="${langName}" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}"><b>${esc(word.word)}</b></button>${mastered ? `<span class="pill">已掌握 ✓</span>` : ""}${word.ipa || word.rom ? `<small>${esc(word.ipa || word.rom)}${word.pos ? ` · ${esc(word.pos)}` : ""}</small>` : word.pos ? `<small>${esc(word.pos)}</small>` : ""}<p>${esc(word.zh)}</p>${word.example ? `<small>“${esc(word.example)}”${word.exampleZh ? ` · ${esc(word.exampleZh)}` : ""}</small>` : ""}<button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="${langName}" data-meaning="${esc(word.zh)}">${saved ? "已收藏 · 移除" : "＋ 收入词库"}</button></article>`;
+  return `<article class="card wordbook-card" data-act="word" data-book="1" title="点一下听发音" data-word="${esc(word.word)}" data-lang="${langName}" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}" data-text="${esc(`${word.word} ${word.zh}`)}"><button type="button" class="word" data-act="word" data-book="1" title="点一下听发音" data-word="${esc(word.word)}" data-lang="${langName}" data-sentence="${esc(word.example || "")}" data-zh="${esc(word.exampleZh || "")}"><b>${esc(word.word)}</b></button>${mastered ? `<span class="pill">已掌握 ✓</span>` : ""}${word.ipa || word.rom ? `<small>${esc(word.ipa || word.rom)}${word.pos ? ` · ${esc(word.pos)}` : ""}</small>` : word.pos ? `<small>${esc(word.pos)}</small>` : ""}<p>${esc(word.zh)}</p>${word.example ? `<small>“${esc(word.example)}”${word.exampleZh ? ` · ${esc(word.exampleZh)}` : ""}</small>` : ""}<button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="${langName}" data-meaning="${esc(word.zh)}">${saved ? "已收藏 · 移除" : "＋ 收入生词本"}</button></article>`;
 }
 
 function wordbookDetail(id) {
@@ -429,7 +453,7 @@ function reviewChooser(langName, today) {
   const choice = ui.reviewChoice;
   const list = words();
   if (!quizableWords(list).length) {
-    return page("复习", "先去学点新词吧", `${emptyState("face", "词库还是空的。先去词书背点新词，或者在日记、听力里点一个词收进来，再来复习。", "happy")}<a class="primary" href="#/words/books">去选一本词书</a>`);
+    return page("复习", "先去学点新词吧", `${emptyState("face", "生词本还是空的。先去词书背点新词，或者在日记、听力里点一个词收进来，再来复习。", "happy")}<a class="primary" href="#/words/books">去选一本词书</a>`);
   }
   const books = wordbookMeta.filter((book) => book.lang === langName);
   const pool = pickReviewPool(list, choice.scope, choice.count, today, { bookId: choice.bookId });
