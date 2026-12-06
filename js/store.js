@@ -105,7 +105,7 @@ function load() {
   return next;
 }
 
-function normalize(raw) {
+export function normalize(raw) {
   const base = blank();
   const next = { ...base, ...raw };
   next.user = { ...base.user, ...(raw.user || {}) };
@@ -433,5 +433,19 @@ export function importData(raw) {
   if (mine && !merged.devices.some((device) => device.id === mine.id)) merged.devices.push({ ...mine, lastSeen: Date.now(), primary: false });
   Object.assign(state, merged);
   ensureDevice(state, storage());
+  save();
+}
+
+// Wipe the local record back to a fresh guest record. Used on logout: the
+// account's record stays in the cloud, this device keeps nothing of it, so
+// the next account (or guest) on this device starts clean. Only call this
+// after the cloud session is gone: save() fires the onSave listeners, and
+// the cloud push listener returns early while logged out, so the empty
+// record is never uploaded.
+export function resetLocalRecord() {
+  Object.assign(state, blank());
+  const box = storage();
+  ensureDevice(state, box);
+  if (!state.user.id) state.user.id = `user-${Math.random().toString(36).slice(2, 10)}`;
   save();
 }
