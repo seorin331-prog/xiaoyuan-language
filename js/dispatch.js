@@ -100,12 +100,11 @@ async function run(act, el) {
   if (act === "reveal-diary") { diaryProgress(Number(el.dataset.day)).revealed = true; save(); return render(); }
   if (act === "save-known") return saveKnown(el);
   if (act === "miss-word") return missWord(el);
-  if (act === "drill") return showDrill(el);
   if (act === "grammar-cat") { ui.grammar.cat = el.dataset.cat || "全部"; ui.grammar.open = ""; return render(); }
   if (act === "grammar-level") { ui.grammar.level = el.dataset.level || "all"; ui.grammar.open = ""; return render(); }
   if (act === "grammar-sort") { ui.grammar.sort = el.dataset.sort || "cat"; return render(); }
   if (act === "grammar-open") { ui.grammar.open = ui.grammar.open === el.dataset.id ? "" : el.dataset.id; return render(); }
-  if (act === "grammar-ai") return fillGrammarExplain(el.dataset.id);
+  if (act === "grammar-ai") return fillGrammarExplain(el.dataset.id, el);
   if (act === "grammar-clear") { ui.grammar = { cat: "全部", level: "all", sort: "cat", q: "", open: "" }; return render(); }
   if (act === "grammar-retry") { [1, 2, 3, 4, 5, 6].forEach((level) => resetGrammarLoad(level)); return render(); }
   if (act === "finish-day") return finishDay(Number(el.dataset.day));
@@ -308,7 +307,6 @@ function diaryNext(el) {
   const step = Number(el.dataset.step);
   const prog = diaryProgress(day);
   if (step === 2 && !prog.revealed) return toast("先盲听，再打开文稿。");
-  if (step === 3 && !prog.drilled) return toast("先做一次替换。");
   const alreadyDone = (prog.steps || []).includes(step);
   markStep(prog.steps, step);
   if (!alreadyDone) checkIn(`diary-${day}`);
@@ -378,16 +376,6 @@ function findWord(text) {
     if (found) return { ...found, lang: book.lang };
   }
   return null;
-}
-
-function showDrill(el) {
-  const slot = document.getElementById(`drill-${el.dataset.day}`) || el.parentElement?.nextElementSibling;
-  if (slot) slot.textContent = el.dataset.out;
-  if (el.dataset.day) {
-    diaryProgress(Number(el.dataset.day)).drilled = true;
-    save();
-  }
-  speak(el.dataset.out, "ko", ui.rate);
 }
 
 function finishDay(day) {
