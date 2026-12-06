@@ -33,7 +33,9 @@ export const ui = {
   // Review chooser: scope "all" | "wrong" | "unmastered" | "today" | "book"
   // (bookId picks one wordbook), count 10 | 20 | 30 | "all".
   reviewChoice: { scope: "all", bookId: "", count: 20 },
-  story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "" },
+  // 生成文章:zh 是整篇中文翻译,grammar 是韩语才有的本文语法点
+  // [{pattern, note}];zhState/grammarState 是 idle | working | done | failed。
+  story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "", zh: "", zhState: "idle", grammar: [], grammarState: "idle" },
   // Cloud login + sync (js/cloud.js): status is "logged-out" | "syncing" |
   // "synced" | "failed" | "offline". lastSyncAt is ms since epoch, 0 = never.
   cloud: { status: "logged-out", email: "", lastSyncAt: 0, message: "" },
