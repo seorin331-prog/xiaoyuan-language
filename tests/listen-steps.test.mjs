@@ -5,6 +5,7 @@ import { playerHtml } from "../js/bits.js";
 import { catalog } from "../content/index.js";
 import { lessonDone } from "../js/progress.js";
 import { render } from "../js/views.js";
+import { ui } from "../js/session.js";
 import { exportData, importData, state } from "../js/store.js";
 
 // 听点点式听力(2026-12-06):转录 / 练习 / 复述三页签,练习是每段四步
@@ -79,6 +80,16 @@ test("practice tab has four steps per segment with #N indicator", () => {
     assert.match(step1, /data-act="blind-play"/);
     assert.doesNotMatch(step1, /data-act="listen-seg-btn"/);
     assert.match(step1, /listen-back-fab/);
+    // 盲听的文稿糊着也能看见:这段 8 句都以 blind-text 露出来(字是糊的,
+    // 点了也不读),进度行还在;听不懂那句露出来,不糊了。
+    assert.match(step1, /blind-lines/);
+    assert.equal((step1.match(/class="blind-text"/g) || []).length, 8);
+    assert.match(step1, /Good morning\. A cup of tea, please\./);
+    assert.doesNotMatch(step1, /data-act="play-line"/);
+    ui.blindReveal = 0;
+    const revealed = render(route(`#/listen/${lessonId}/practice?seg=0&step=1`));
+    assert.match(revealed, /class="blind-line revealed"/);
+    ui.blindReveal = -1;
     // Step 2 精听: tapping a sentence opens the detail sheet, so the rows
     // carry sentence-detail instead of the old 讲解 button.
     const step2 = render(route(`#/listen/${lessonId}/practice?seg=0&step=2`));
@@ -93,6 +104,7 @@ test("practice tab has four steps per segment with #N indicator", () => {
     assert.match(step3, /已听 0 次/);
     assert.match(step3, /去复述/);
   } finally {
+    ui.blindReveal = -1;
     importData(before);
   }
 });
