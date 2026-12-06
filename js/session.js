@@ -26,6 +26,9 @@ export const ui = {
   // Test-first review session: { items, i, retry, done, total, correct, wrong }
   // item: { id, word, lang, meaning, example, kind, choices, picked, correct, graded }
   reviewSession: null,
+  // Review chooser: scope "all" | "wrong" | "unmastered" | "today" | "book"
+  // (bookId picks one wordbook), count 10 | 20 | 30 | "all".
+  reviewChoice: { scope: "all", bookId: "", count: 20 },
   story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "" },
   // Cloud login + sync (js/cloud.js): status is "logged-out" | "syncing" |
   // "synced" | "failed" | "offline". lastSyncAt is ms since epoch, 0 = never.
