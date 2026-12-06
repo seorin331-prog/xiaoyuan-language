@@ -95,8 +95,6 @@ async function run(act, el) {
   }
   if (act === "checkin") { checkIn("home"); toast("今天已打卡"); return render(); }
   if (act === "hangul-tab") { ui.hangulTab = el.dataset.tab; return render(); }
-  if (act === "quiz") return answerQuiz(el.dataset.choice);
-  if (act === "quiz-reset") { ui.quiz = { i: 0, correct: 0, done: false, rate: 0 }; return render(); }
   if (act === "map-page") return moveMap(el);
   if (act === "diary-next") return diaryNext(el);
   if (act === "reveal-diary") { diaryProgress(Number(el.dataset.day)).revealed = true; save(); return render(); }
@@ -264,21 +262,6 @@ function previewButton(el) {
   button.dataset.lang = el.dataset.lang === "zh" ? "zh" : el.dataset.lang;
   state.settings.voices[el.dataset.lang] = { ...(state.settings.voices[el.dataset.lang] || {}), id: el.dataset.id };
   return button;
-}
-
-function answerQuiz(choice) {
-  const question = catalog.spellingQuiz[ui.quiz.i];
-  if (choice === question.answer) ui.quiz.correct += 1;
-  ui.quiz.i += 1;
-  if (ui.quiz.i >= catalog.spellingQuiz.length) {
-    ui.quiz.done = true;
-    ui.quiz.rate = ui.quiz.correct / catalog.spellingQuiz.length;
-    state.hangul.attempts += 1;
-    state.hangul.best = Math.max(state.hangul.best, ui.quiz.rate);
-    if (ui.quiz.rate >= catalog.passRate) state.hangul.passed = true;
-    save();
-  }
-  render();
 }
 
 function moveMap(el) {
