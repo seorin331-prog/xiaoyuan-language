@@ -496,22 +496,63 @@ body {
 .transcript-lines { display: grid; gap: 10px; margin: 12px 0 16px; }
 .transcript-line { background: var(--white); border: 1px solid #eeede7; border-radius: 14px; padding: 12px 14px; }
 .transcript-line.on { border-color: #73927a; background: #edf4eb; }
-.transcript-text { display: flex; gap: 10px; width: 100%; text-align: left; background: none; padding: 2px 0; }
+.transcript-text { display: flex; gap: 10px; width: 100%; text-align: left; background: none; padding: 2px 0; cursor: pointer; }
+.word.key { text-decoration: underline; text-decoration-color: #f0a8b8; text-underline-offset: 3px; font-weight: 600; }
+/* 词组画线:重点短语整段画彩线(蓝/橙/绿/紫轮着来),点一下开短语解释。
+   站里别的地方本来不画下划线,这里是用户点名要的。 */
+.key-phrase { background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.key-phrase.c0 { text-decoration-color: #5b8dd9; }
+.key-phrase.c1 { text-decoration-color: #e08a3c; }
+.key-phrase.c2 { text-decoration-color: #5da271; }
+.key-phrase.c3 { text-decoration-color: #9b7ed9; }
+/* 转录页悬浮“回到当前”:正在播的那句滑出屏幕才露出来,平时藏着。
+   手机上坐在底部播放条上面,电脑上贴右下角。 */
+.listen-back-fab { position: fixed; right: 16px; bottom: 140px; z-index: 40; background: var(--green); color: #fff; border-radius: 999px; padding: 10px 16px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow); }
+.listen-back-fab.fab-hidden { display: none; }
+@media (min-width: 621px) { .listen-back-fab { bottom: 76px; } }
 .line-no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--green2); color: #355a43; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 .line-body { min-width: 0; display: grid; gap: 4px; }
 .line-text { font-size: 15px; line-height: 1.7; }
 .line-zh { font-size: 12px; color: var(--muted); line-height: 1.6; }
-.listen-page.hide-zh .line-zh { display: none; }
+/* 字幕“单击显示/不显示”时藏起来的句(再点就露出来)。 */
+.line-text.hidden, .line-zh.hidden, .src.hidden, .zh.hidden { display: none; }
 .sentence-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .sentence-tools button { background: #f7f6f1; border-radius: 999px; padding: 6px 10px; font-size: 12px; color: #687168; min-height: 32px; }
 .line-missed { margin: 8px 0 0; font-size: 12px; color: #7b5d23; }
 .edit-card { margin: 12px 0; }
-.listen-playerbar { position: sticky; bottom: 76px; z-index: 5; display: flex; gap: 4px; align-items: center; background: var(--white); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); padding: 6px; margin: 12px 0; }
+/* 编辑句子(单独一页) */
+.edit-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.edit-head h2 { margin: 0; font-size: 19px; }
+.edit-back { font-size: 30px; line-height: 1; color: var(--green); text-decoration: none; padding: 2px 12px 2px 6px; border-radius: 10px; }
+.edit-card.edit-focus { border-color: #8ca78e; background: #f3f7f0; }
+.edit-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.edit-no { font-weight: 700; color: var(--green); }
+.edit-time { font-size: 11px; color: var(--muted); }
+.edit-move { margin-left: auto; display: flex; gap: 4px; }
+.edit-move button { width: 30px; height: 30px; border-radius: 8px; background: #f0efe9; font-size: 14px; }
+.edit-move button:disabled { opacity: .35; }
+.edit-split { flex: none; }
+.edit-card input { width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; background: #fffefa; margin-bottom: 8px; }
+.edit-card-actions { margin: 0; }
+.edit-card-actions button:disabled { opacity: .35; }
+.edit-bottombar { position: sticky; bottom: 76px; z-index: 5; display: flex; gap: 8px; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 10px; margin: 16px 0; }
+.edit-bottombar button { flex: 1 1 0; min-height: 44px; }
+.listen-playerbar { position: sticky; bottom: 76px; z-index: 5; display: flex; flex-direction: column; gap: 8px; background: var(--white); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 10px 12px; margin: 12px 0; }
+.listen-controls { display: flex; gap: 4px; align-items: center; }
+/* 转录页的时间行:当前时间 / 滑块 / 总时间(有原音频);没原音频就显示第 X 句 / 共 Y 句,拖滑块跳句子。 */
+.listen-timerow { display: flex; gap: 8px; align-items: center; }
+.listen-timerow input { flex: 1; min-width: 0; accent-color: #547663; }
+.listen-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+/* 转录页顶上:左边分段,右边下载 + 更多。 */
+.transcript-top { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.transcript-top .seg-chips { flex: 1; min-width: 0; }
+.transcript-actions { display: flex; gap: 6px; flex: none; }
+.transcript-actions button { width: 36px; height: 36px; border-radius: 50%; background: var(--white); border: 1px solid var(--line); font-size: 16px; line-height: 1; }
 .listen-playerbar button { flex: 1 1 0; min-width: 0; min-height: 40px; border-radius: 999px; background: transparent; font-size: 12px; color: #687168; padding: 6px 2px; white-space: nowrap; }
 .listen-playerbar button.player-main { flex: 0 0 52px; background: var(--green); color: #fff; font-size: 16px; }
 .player-hint { text-align: center; }
 .linklike { background: none; color: #355a43; font-weight: 600; font-size: 12px; }
-@media (min-width: 621px) { .listen-playerbar { bottom: 12px; } }
+@media (min-width: 621px) { .listen-playerbar { bottom: 12px; } .edit-bottombar { bottom: 12px; } }
 
 /* 练习 */
 .practice-head { display: flex; gap: 10px; align-items: stretch; margin: 14px 0; }
@@ -532,6 +573,18 @@ body {
 .missed-badge { color: #7b5d23; font-size: 12px; margin: 4px 0 0; }
 .shadow-card { margin: 10px 0; }
 .shadow-controls { flex-wrap: wrap; }
+/* 跟读:一次一句的卡片 + 控制行 + 其余句子 + 统计 */
+.shadow-card-now { margin: 12px 0; }
+.shadow-card-head { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.shadow-count { background: #f0efe9; border-radius: 999px; padding: 5px 10px; font-size: 11px; color: #687168; }
+.shadow-text { font-size: 17px; line-height: 1.9; margin: 6px 0; }
+.shadow-zh { margin: 4px 0 0; }
+.listen-page.hide-zh .shadow-zh { display: none; }
+.shadow-mic { flex: 0 0 56px; height: 56px; border-radius: 50%; background: var(--pink); color: #fff; font-size: 22px; box-shadow: 0 8px 20px #f9a8b855; }
+.shadow-mic.recording { background: #d96a6a; }
+.shadow-list { display: grid; gap: 6px; margin: 12px 0; }
+.shadow-line { text-align: left; background: #f7f6f1; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; color: #687168; }
+.shadow-stats { text-align: center; }
 
 /* 复述 */
 .mode-picker { display: flex; gap: 8px; margin: 14px 0; }
@@ -561,6 +614,16 @@ body {
 /* 精听详情底页 */
 .sentence-asks { flex-wrap: wrap; }
 .sentence-ask-custom input { flex: 1; min-width: 0; }
+/* 快速理解:意群横着滑,点一块看它的意思和作用 */
+.chunk-strip { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+.chunk-chip { flex: none; background: #f7f6f1; border-radius: 999px; padding: 8px 12px; font-size: 12px; color: #687168; white-space: nowrap; }
+.chunk-chip.active { background: var(--pink); color: #fff; }
+.chunk-card { background: #f7f6f1; border-radius: 12px; padding: 12px; margin: 4px 0 12px; }
+.chunk-card p { margin: 4px 0; line-height: 1.7; }
+.say-mini { padding: 4px 8px; font-size: 12px; }
+.sentence-askbar { display: flex; gap: 8px; margin: 12px 0 4px; }
+.sentence-askbar input { flex: 1; min-width: 0; }
+.ask-note { text-align: center; font-size: 11px; }
 #sheet textarea[data-act="listen-note"] { width: 100%; resize: vertical; }
 .fav-sentences { display: grid; gap: 8px; }
 .fav-sentence { text-align: left; background: #f7f6f1; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
