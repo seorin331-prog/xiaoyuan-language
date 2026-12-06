@@ -18,6 +18,7 @@ export const ui = {
   shadow: { html: "", attempts: 0, hard: [], text: "" },
   hangulTab: "read",
   vocabIndex: 0,
+  wordFilter: "all",
   // Flip-card learn session: { bookId, lang, items, i, flipped, round, grades, done, total }
   learn: null,
   // Fetched article preview on #/articles: { provider, source, title, lang, url, text }
