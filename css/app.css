@@ -684,3 +684,14 @@ body {
 /* 弹窗右上角的 ×:灰米圆底 -> 淡粉圆底。 */
 .modal-x { background: #FDE8EE; color: #6d3140; }
 
+
+/* ---- 2026-12-07: article-library cards get their own layout ----
+   They used to reuse .module, whose compact two-column grid (icon + text)
+   for learning-module cards squeezed the "打开网站自己挑" button onto the
+   note text on narrow phones. Article cards are a plain vertical stack:
+   name, desc, note, then the button on its own line, never wrapping. */
+.article-card { display: block; padding: 15px; }
+.article-card b { display: block; font-size: 13px; margin: 0 0 6px; }
+.article-card p { margin: 0 0 8px; line-height: 1.7; }
+.article-card small { display: block; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.article-card .secondary { display: inline-block; margin-top: 10px; white-space: nowrap; padding: 9px 12px; max-width: 100%; }
