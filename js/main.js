@@ -75,9 +75,13 @@ function paintChrome() {
 function draw() {
   ensureShell();
   paintChrome();
+  const r = route();
+  // The book-plan sheet belongs to the books tab only: leaving the tab
+  // closes it, so it never pops back open when you come back later.
+  if (!(r.parts[0] === "words" && r.parts[1] === "books")) ui.bookPlan = null;
   const page = document.getElementById("page");
   try {
-    page.innerHTML = render(route());
+    page.innerHTML = render(r);
   } catch (error) {
     page.innerHTML = `<h1 class="page-title">这一页没有打开</h1><p class="warn">${esc(error.message || "未知错误")}</p>`;
   }
@@ -145,6 +149,7 @@ function setLearningLang(next) {
 document.body.addEventListener("click", (event) => {
   if (swipeMoved) { swipeMoved = false; return; }
   if (event.target.classList?.contains("modal-bg")) { closeSheet(); return; }
+  if (event.target.classList?.contains("book-sheet-bg")) { ui.bookPlan = null; draw(); return; }
   const langButton = event.target.closest("[data-set-lang]");
   if (langButton) { setLearningLang(langButton.dataset.setLang); return; }
   const go = event.target.closest("[data-go]");
@@ -153,6 +158,11 @@ document.body.addEventListener("click", (event) => {
   if (!el) return;
   event.preventDefault();
   dispatch(el.dataset.act, el, event);
+});
+
+// Escape closes the book-plan sheet on #/words/books.
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && ui.bookPlan) { ui.bookPlan = null; draw(); }
 });
 
 // Live grammar search: filter on every keystroke (the change event only
