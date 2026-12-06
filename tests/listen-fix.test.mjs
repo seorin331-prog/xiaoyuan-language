@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { longestWord } from "../js/util.js";
-import { ensurePhrases, fallbackPhrases, fillMissingPhrases, getPhrases, localPhrasesForLine, parsePhrases, segKey } from "../js/listen-flow.js";
+import { ensureListenFlow, ensurePhrases, fallbackPhrases, fillMissingPhrases, getPhrases, localPhrasesForLine, parsePhrases, segKey } from "../js/listen-flow.js";
 import { catalog } from "../content/index.js";
 import { render } from "../js/views.js";
 import { ui } from "../js/session.js";
@@ -269,4 +269,37 @@ test("transcript renders coloured underlines for all lines from a topped-up stal
 test("phrase failure is not latched for the session", () => {
   assert.doesNotMatch(listenFlowSrc, /phrasesFailed/);
   assert.match(listenFlowSrc, /fallback: true/);
+});
+
+// ensureListenFlow 的 tab 变量(2026-12-06):它直接读了一个从来没声明过的
+// tab,浏览器里一打开听力页就 ReferenceError,后台补翻译/画线/分段
+// 全停掉;Node 测试里 document 不存在,根本走不到那行,所以一直没发现。
+// 线上 8 句只 1 句有线、她那篇韩语长文一直没中文,都是这一个原因。
+test("ensureListenFlow derives tab from the URL instead of a free variable", () => {
+  assert.match(listenFlowSrc, /const tab = parts\[2\] \|\| "transcript";/);
+});
+
+test("ensureListenFlow runs on the transcript page and tops up stale phrases", async () => {
+  const before = exportData();
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  try {
+    // 旧版存下来的稀疏结果:只有第 0 句有词组。
+    state.listenPhrases[lessonId] = { 0: [{ text: "a cup of tea", meaning: "一杯茶" }] };
+    globalThis.document = {};
+    globalThis.location = { hash: `#/listen/${lessonId}/transcript` };
+    const changed = await ensureListenFlow();
+    assert.equal(changed, true, "stale entry is topped up, page re-renders");
+    for (let i = 0; i < lines.length; i++) {
+      assert.ok(getPhrases(lessonId, i).length >= 1, `line ${i} has a phrase`);
+    }
+    // 补完就是完整的了,再打开不再重跑。
+    assert.equal(await ensureListenFlow(), false);
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevLoc === undefined) delete globalThis.location;
+    else globalThis.location = prevLoc;
+    importData(before);
+  }
 });
