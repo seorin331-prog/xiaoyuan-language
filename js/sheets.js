@@ -142,7 +142,7 @@ export async function openExplain(line, lang) {
     <div class="explain-sec"><span class="explain-label">结构</span><p>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么，再看补充的细节。"))}</p></div>
     ${(line.chunks || []).length ? `<h3 class="explain-h">✦ 意群</h3><ul class="explain-chunks">${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? `<span>${esc(chunk.note)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让小源再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
     ${line.expression ? `<div class="explain-sec"><span class="explain-label">表达</span><p>${esc(line.expression)}</p></div>` : ""}
-    ${speech ? `<div class="explain-sec explain-tone"><span class="explain-label">语气</span><p>${esc(speech.level)} · 对${esc(speech.to)}说。${esc(speech.note)}</p><a class="secondary" href="#/owl?text=${encodeURIComponent(line.text)}">送到猫头鹰解词屋 →</a></div>` : ""}
+    ${speech ? `<div class="explain-sec explain-tone"><span class="explain-label">语气</span><p>${esc(speech.level)} · 对${esc(speech.to)}说。${esc(speech.note)}</p></div>` : ""}
     <div id="explain-more"></div>
     <button type="button" class="primary explain-ai" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">⛵ 让小源再讲细一点</button>`);
 }
@@ -335,8 +335,22 @@ export async function fillGrammarExplain(id, button) {
   if (!slot) return;
   slot.textContent = "小源正在想怎么讲…";
   try {
-    const { grammarById } = await import("../content/grammar/index.js");
-    const entry = grammarById(id);
+    // The card itself carries the entry (the same JSON the usage guide
+    // uses), so diary items that never enter the library catalog — e.g.
+    // d02-3 -(으)ㄹ까(요) — still work. Only fall back to the library
+    // lookup when the card has no usable entry.
+    let entry = null;
+    try {
+      const raw = button?.closest?.("article")?.querySelector(".grammar-guide-box")?.dataset?.guideEntry || "";
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.title) entry = parsed;
+    } catch {
+      entry = null;
+    }
+    if (!entry) {
+      const { grammarById } = await import("../content/grammar/index.js");
+      entry = grammarById(id);
+    }
     if (!entry) throw new Error("找不到这条语法。");
     const answer = await askAI(grammarExplanationPrompt(entry), 900);
     slot.innerHTML = renderGrammarExplain(parseGrammarExplanation(answer), answer);
