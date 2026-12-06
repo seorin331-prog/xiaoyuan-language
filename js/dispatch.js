@@ -314,8 +314,9 @@ function diaryNext(el) {
   const prog = diaryProgress(day);
   if (step === 2 && !prog.revealed) return toast("先盲听，再打开文稿。");
   if (step === 3 && !prog.drilled) return toast("先做一次替换。");
+  const alreadyDone = (prog.steps || []).includes(step);
   markStep(prog.steps, step);
-  checkIn(`diary-${day}`);
+  if (!alreadyDone) checkIn(`diary-${day}`);
   save();
   ui.mood = "cheer";
   ui.cheer = { mood: "cheer", text: `第 ${step + 1} 步完成了。小源在给你加油。` };
