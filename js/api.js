@@ -472,8 +472,16 @@ export function linkStatus(url) {
 
 export function aiPracticePrompt({ lang, topic, level, scene }) {
   const language = lang === "ko" ? "Korean" : "English";
+  const koLevel = {
+    "TOPIK 1": "beginner",
+    "TOPIK 2": "elementary",
+    "TOPIK 3": "intermediate",
+    "TOPIK 4": "upper-intermediate",
+    "TOPIK 5": "advanced",
+    "TOPIK 6": "most advanced",
+  }[level];
   const levelLine = lang === "ko"
-    ? "Do not use CEFR. Keep it at TOPIK 1 or TOPIK 2 as requested."
+    ? `Do not use CEFR. Keep it at ${level}${koLevel ? ` (${koLevel})` : ""} as requested.`
     : `CEFR level: ${level}.`;
   return clip(`Write an original ${language} listening practice for a Chinese learner.
 Scene: ${scene}. Topic: ${topic}. ${levelLine}
