@@ -315,6 +315,7 @@ function diaryNext(el) {
   if (step === 2 && !prog.revealed) return toast("先盲听，再打开文稿。");
   if (step === 3 && !prog.drilled) return toast("先做一次替换。");
   markStep(prog.steps, step);
+  checkIn(`diary-${day}`);
   save();
   ui.mood = "cheer";
   ui.cheer = { mood: "cheer", text: `第 ${step + 1} 步完成了。小源在给你加油。` };
@@ -534,6 +535,7 @@ function gradeLearn(grade) {
   day.learned = true;
   day.learnedCount = session.total;
   session.done = true;
+  checkIn(`learn-${session.bookId}`);
   save();
   toast("今天的新词都认识了 ✓");
   render();
@@ -622,6 +624,7 @@ function gradeReview(grade) {
   }
   session.done = true;
   markReviewedToday(session.lang, session.total);
+  checkIn("review");
   save();
   render();
 }
