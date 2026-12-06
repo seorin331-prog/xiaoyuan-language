@@ -5,7 +5,8 @@ import { speak } from "./audio.js";
 import { englishGloss, lessonLines, relatedPhrases } from "./en-gloss.js";
 import { lookup, phrasesIn } from "./lexicon.js";
 import { addWord, hasWord, save, state } from "./store.js";
-import { detectSpeech, esc, toast } from "./util.js";
+import { ui } from "./session.js";
+import { detectSpeech, esc, linkify, toast } from "./util.js";
 
 export function closeSheet() {
   const root = document.getElementById("sheet");
@@ -151,13 +152,54 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
 export async function openExplain(line, lang) {
   const speech = lang === "ko" ? (line.speech || detectSpeech(line.text)) : null;
   openSheet(`<header class="sheet-head"><h2>✦ 这句话</h2></header>
-    <div class="explain-src"><p class="src">${esc(line.text)}</p>${line.zh ? `<p class="zh">${esc(line.zh)}</p>` : ""}</div>
+    <div class="explain-src"><p class="src">${linkify(line.text, lang, { sentence: line.text, zh: line.zh || "" })}</p>${line.zh ? `<p class="zh">${esc(line.zh)}</p>` : ""}</div>
     <div class="explain-sec"><span class="explain-label">结构</span><p>${esc(line.structure || (lang === "ko" ? "先听句尾，句尾决定对谁说。" : "先找谁做了什么，再看补充的细节。"))}</p></div>
     ${(line.chunks || []).length ? `<h3 class="explain-h">✦ 意群</h3><ul class="explain-chunks">${(line.chunks || []).map((chunk) => `<li><b>${esc(chunk.text)}</b>${chunk.note ? `<span>${esc(chunk.note)}</span>` : ""}</li>`).join("")}</ul>` : `<p class="muted">意群还没拆。点下面“让小源再讲细一点”，会把这句按意群拆开，每个意群都讲意思。</p>`}
     ${line.expression ? `<div class="explain-sec"><span class="explain-label">表达</span><p>${esc(line.expression)}</p></div>` : ""}
     ${speech ? `<div class="explain-sec explain-tone"><span class="explain-label">语气</span><p>${esc(speech.level)} · 对${esc(speech.to)}说。${esc(speech.note)}</p><a class="secondary" href="#/owl?text=${encodeURIComponent(line.text)}">送到猫头鹰解词屋 →</a></div>` : ""}
     <div id="explain-more"></div>
     <button type="button" class="primary explain-ai" data-act="ai-explain" data-text="${esc(line.text)}" data-zh="${esc(line.zh || "")}" data-lang="${lang}">⛵ 让小源再讲细一点</button>`);
+}
+
+// 字幕设置(听点点式):原文/翻译各是 显示 | 单击显示 | 不显示;
+// 翻译与解释语言目前只有简体中文。改完立刻存下来,页面和底页都跟着变。
+export function openSubtitleSettings() {
+  const cap = state.settings.captions || "show";
+  const capZh = state.settings.captionsZh || "show";
+  const choice = (key, val, label) => {
+    const on = (key === "captions" ? cap : capZh) === val;
+    return `<button type="button" class="${on ? "primary" : "secondary"}" data-act="sub-set" data-key="${key}" data-val="${val}">${label}</button>`;
+  };
+  openSheet(`<header class="sheet-head"><h2>字幕设置</h2></header>
+    <h3 class="explain-h">字幕（原文）</h3>
+    <div class="bar">${choice("captions", "show", "显示")}${choice("captions", "tap", "单击显示")}${choice("captions", "hide", "不显示")}</div>
+    <h3 class="explain-h">翻译（译文与解释）</h3>
+    <div class="bar">${choice("captionsZh", "show", "显示")}${choice("captionsZh", "tap", "单击显示")}${choice("captionsZh", "hide", "不显示")}</div>
+    <h3 class="explain-h">翻译与解释语言</h3>
+    <div class="bar"><button type="button" class="primary" data-act="sub-set" data-key="explainLang" data-val="zh-CN">简体中文</button></div>
+    <p class="muted">字幕译文、查词和 AI 解释使用此语言。</p>
+    <p class="muted">“单击显示”是点一下那句才露出来，点的时候还会读那句。</p>`);
+}
+
+// 词组画线:点一句里的彩线短语,弹出这个短语的意思 + 读一读 + 加入生词,
+// 跟重点表达卡片是同一套东西(意思、读音、加入生词)。
+export function openPhrase({ phrase, meaning, note, lang }) {
+  openSheet(`<header class="sheet-head"><h2>${esc(phrase)}</h2></header>
+    <div class="explain-sec expr-card"><p><b>${esc(phrase)}</b> <button type="button" class="secondary say-mini" data-act="say" data-text="${esc(phrase)}" data-lang="${lang}" aria-label="读这个短语">🔊</button> <button type="button" class="secondary" data-act="save-known" data-word="${esc(phrase)}" data-lang="${lang}" data-meaning="${esc(meaning || "")}">加入生词</button></p><p>${esc(meaning || "小源还没给这个短语写意思,点开这句的 AI 讲解看看。")}</p>${note ? `<p class="muted">${esc(note)}</p>` : ""}</div>
+    <p class="muted">点“加入生词”就收到生词本里,以后复习能碰到它。</p>`);
+}
+
+// 转录页右上角的 ••• 菜单:导出 SRT / 导出 TXT / 重新分段 / 复制全文。
+// 都是原来就有的功能,只是换了个地方收起来,点完就合上。
+export function openListenMore(piece) {
+  openSheet(`<header class="sheet-head"><h2>更多</h2></header>
+    <div class="bar">
+      <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
+      <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
+      <button type="button" class="secondary" data-act="resegment-listen" data-id="${esc(piece.id)}">重新分段</button>
+      <button type="button" class="secondary" data-act="copy-all">复制全文</button>
+    </div>
+    <p class="muted">导出是这段的双语文字稿；重新分段会让小源按意思再切一次。</p>`);
 }
 
 // 精听详情底页(听点点式):快速理解(意群)、重点表达、举一反三、
@@ -181,21 +223,28 @@ export function openListenSentence(piece, lineIdx) {
     "再给我几个相似句",
     "这里最值得记的表达是什么？",
   ];
-  openSheet(`<header class="sheet-head"><h2>✦ 这句话</h2></header>
-    <div class="explain-src"><p class="src">${esc(line.text)}</p>${line.zh ? `<p class="zh">${esc(line.zh)}</p>` : ""}</div>
+  // 快速理解那条横滑条里被点中的一块,存在 ui.sentenceSheet 里;换一句就归零。
+  const chunkIdx = Math.max(0, Math.min(ui.sentenceSheet?.chunk || 0, (detail?.chunks?.length || 1) - 1));
+  const chunk = detail?.chunks?.[chunkIdx] || null;
+  openSheet(`<header class="sheet-head sentence-head">
+    <div class="explain-src"><p class="src">${linkify(line.text, lang, { sentence: line.text, zh: line.zh || "" })}</p>${line.zh ? `<p class="zh">${esc(line.zh)}</p>` : ""}</div>
     <div class="bar">
       <button type="button" class="secondary" data-act="play-line" data-i="${lineIdx}">▶ 读这句</button>
       <button type="button" class="secondary" data-act="fav-line" data-id="${esc(piece.id)}" data-line="${lineIdx}">${fav ? "★ 已收藏" : "☆ 收藏这句"}</button>
     </div>
+  </header>
     ${!detail ? `<p class="muted">小源正在想这句怎么讲，等几秒……</p>` : `
-    ${detail.chunks?.length ? `<h3 class="explain-h">✦ 快速理解</h3><ul class="explain-chunks">${detail.chunks.map((chunk) => `<li><b>${esc(chunk.text)}</b><span>${esc(chunk.meaning)}${chunk.role ? ` · ${esc(chunk.role)}` : ""}</span></li>`).join("")}</ul>` : ""}
-    ${detail.expressions?.length ? `<h3 class="explain-h">✦ 重点表达</h3>${detail.expressions.map((item) => `<div class="explain-sec"><p><b>${esc(item.text)}</b> · ${esc(item.meaning)}</p>${item.note ? `<p class="muted">${esc(item.note)}</p>` : ""}<button type="button" class="secondary" data-act="save-known" data-word="${esc(item.text)}" data-lang="${lang}" data-meaning="${esc(item.meaning)}">加入生词本</button></div>`).join("")}` : ""}
-    ${detail.parallel ? `<h3 class="explain-h">✦ 举一反三</h3><div class="explain-sec"><p>${esc(detail.parallel.text)}</p>${detail.parallel.zh ? `<p class="muted">${esc(detail.parallel.zh)}</p>` : ""}</div>` : ""}
+    ${detail.chunks?.length ? `<h3 class="explain-h">✦ 快速理解</h3>
+    <div class="chunk-strip" role="tablist" aria-label="意群">${detail.chunks.map((c, i) => `<button type="button" role="tab" aria-selected="${i === chunkIdx}" class="chunk-chip${i === chunkIdx ? " active" : ""}" data-act="sentence-chunk" data-i="${i}">${esc(c.text)}</button>`).join("")}</div>
+    ${chunk ? `<div class="chunk-card"><p><b>${esc(chunk.text)}</b> · ${esc(chunk.meaning)}</p><p>它在整句里的作用：${esc(chunk.role || "把这块的意思连进整句。")}</p></div>` : ""}` : ""}
+    ${detail.expressions?.length ? `<h3 class="explain-h">✦ 重点表达</h3>${detail.expressions.map((item) => `<div class="explain-sec expr-card"><p><b>${esc(item.text)}</b> <button type="button" class="secondary say-mini" data-act="say" data-text="${esc(item.text)}" data-lang="${lang}" aria-label="读这个表达">🔊</button> <button type="button" class="secondary" data-act="save-known" data-word="${esc(item.text)}" data-lang="${lang}" data-meaning="${esc(item.meaning)}">加入生词</button></p><p>${esc(item.meaning)}</p>${item.note ? `<p class="muted">${esc(item.note)}</p>` : ""}</div>`).join("")}` : ""}
+    ${detail.parallel ? `<h3 class="explain-h">✦ 举一反三</h3><div class="explain-sec"><p>${linkify(detail.parallel.text, lang, { sentence: detail.parallel.text, zh: detail.parallel.zh || "" })} <button type="button" class="secondary say-mini" data-act="say" data-text="${esc(detail.parallel.text)}" data-lang="${lang}" aria-label="读这句">🔊</button></p>${detail.parallel.zh ? `<p class="muted">${esc(detail.parallel.zh)}</p>` : ""}</div>` : ""}
     <h3 class="explain-h">✦ 快问快答</h3>
-    <div class="bar sentence-asks">${questions.map((q) => `<button type="button" class="secondary" data-act="sentence-ask" data-q="${esc(q)}" ${detail.qa?.[q] ? "disabled" : ""}>${esc(q)}</button>`).join("")}</div>
+    <div class="bar sentence-asks">${questions.map((q) => `<button type="button" class="secondary" data-act="sentence-ask" data-q="${esc(q)}" ${detail.qa?.[q] ? "disabled" : ""}>${esc(q)}</button>`).join("")}<button type="button" class="secondary" data-act="sentence-ask-focus">✎ 自定义</button></div>
     ${questions.filter((q) => detail.qa?.[q]).map((q) => `<div class="explain-sec"><span class="explain-label">${esc(q)}</span><p>${esc(detail.qa[q])}</p></div>`).join("")}
     ${Object.keys(detail.qa || {}).filter((q) => !questions.includes(q)).map((q) => `<div class="explain-sec"><span class="explain-label">${esc(q)}</span><p>${esc(detail.qa[q])}</p></div>`).join("")}
-    <div class="bar sentence-ask-custom"><input id="sentence-ask-input" placeholder="还有什么想问这句的？"><button type="button" class="secondary" data-act="sentence-ask-custom">问小源</button></div>`}
+    <div class="sentence-askbar"><input id="sentence-ask-input" placeholder="问小源关于这句的任何问题…"><button type="button" class="primary" data-act="sentence-ask-custom">发送</button></div>
+    <p class="muted ask-note">AI 生成，仅供参考</p>`}
     <h3 class="explain-h">✦ 句子笔记</h3>
     <textarea data-act="listen-note" data-id="${esc(piece.id)}" data-line="${lineIdx}" rows="3" placeholder="写一句你自己的理解、联想，或者容易错的地方……">${esc(note)}</textarea>
     <p class="muted">写完点别处就自动存下来了。</p>
