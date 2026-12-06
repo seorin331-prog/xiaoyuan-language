@@ -17,7 +17,7 @@ export function page(eyebrow, title, body) {
 }
 
 export function steps(labels, current, done, base) {
-  return `<div class="steps ${labels.length === 4 ? "four" : ""}">${labels.map((label, index) => `<a class="${index === current ? "active" : ""} ${done.has(index) ? "done" : ""}" href="${base}/${index}"><b>0${index + 1} · ${esc(label)}</b>${done.has(index) ? "✓ 已完成" : ""}</a>`).join("")}</div>`;
+  return `<div class="steps ${labels.length === 3 ? "three" : labels.length === 4 ? "four" : ""}">${labels.map((label, index) => `<a class="${index === current ? "active" : ""} ${done.has(index) ? "done" : ""}" href="${base}/${index}"><b>0${index + 1} · ${esc(label)}</b>${done.has(index) ? "✓ 已完成" : ""}</a>`).join("")}</div>`;
 }
 
 export function bar(done, total) {
