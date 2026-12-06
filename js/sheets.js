@@ -104,7 +104,7 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
       <button type="button" class="secondary" data-act="say" data-text="${esc(word)}" data-lang="${lang}">朗读</button>
       ${detail.audio ? `<button type="button" class="secondary" data-act="play-audio" data-url="${esc(detail.audio)}" data-text="${esc(word)}" data-lang="${esc(lang)}">听原声发音</button>` : ""}
       ${detail.examples.length ? `<button type="button" class="secondary" data-act="say" data-text="${esc(detail.examples.find((e) => e.text !== sentence)?.text || sentence)}" data-lang="${lang}">读例句</button>` : ""}
-      ${hasWord(lang, word) ? `<button type="button" class="secondary" data-act="remove-word" data-word="${esc(word)}" data-lang="${lang}">已收藏 · 移除</button>` : `<button type="button" class="primary" data-act="save-word" data-word="${esc(word)}" data-lang="${lang}" data-meaning="${esc(shown)}" data-pos="${esc(detail.pos)}" data-ipa="${esc(detail.pron)}" data-example="${esc(saveExample())}" data-sentence="${esc(sentence)}">加入生词本</button>`}
+      ${hasWord(lang, word) ? `<button type="button" class="secondary" data-act="remove-word" data-word="${esc(word)}" data-lang="${lang}">已收藏 · 移除</button>` : `<button type="button" class="primary" data-act="save-word" data-word="${esc(word)}" data-lang="${lang}" data-meaning="${esc(shown)}" data-pos="${esc(detail.pos)}" data-ipa="${esc(detail.pron)}" data-example="${esc(saveExample())}" data-sentence="${esc(sentence)}">加入词库</button>`}
     </div>`;
   };
   render();
@@ -245,7 +245,7 @@ export function saveFromSheet(button) {
     sourceSentence: button.dataset.sentence,
     sourceLesson: "点词",
   });
-  toast(`「${button.dataset.word}」已收入${button.dataset.lang === "ko" ? "韩语" : "英语"}生词本`);
+  toast(`「${button.dataset.word}」已收入${button.dataset.lang === "ko" ? "韩语" : "英语"}词库`);
   popSticker("已收藏");
   closeSheet();
 }
