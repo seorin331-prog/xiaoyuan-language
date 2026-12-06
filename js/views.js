@@ -650,6 +650,9 @@ function listen(route) {
     tab = "practice";
     step = Number.isNaN(oldStep) ? 0 : Math.min(3, oldStep + 1);
     seg = 0;
+    // 旧地址只认一次:把地址栏改写成新地址,下次打开直接走新路由。
+    // (Node 测试里没有 history,先判断再改写。)
+    if (typeof history !== "undefined") history.replaceState(null, "", `#/listen/${id}/practice?seg=0&step=${step}`);
   }
   // 练习进度、句子详情这类临时状态,切了材料就清掉。
   if (ui.listenPiece !== id) {
