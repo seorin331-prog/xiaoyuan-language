@@ -10,7 +10,7 @@ import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openListenSentence, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
+import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openListenSentence, openSheet, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, recognizeSpeech, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
