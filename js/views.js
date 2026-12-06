@@ -12,6 +12,8 @@ import { findStoredWord, hasWord, state } from "./store.js";
 import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
 import { annotate } from "./phonetics.js";
+import { renderGrammarGuide } from "./api.js";
+import { highlightEnding, matchDialogueLines } from "./grammar-match.js";
 import { dayKey, esc, highlightStory } from "./util.js";
 import { VOICES } from "./voices.js";
 
@@ -348,14 +350,44 @@ function diaryStep(day, step, prog) {
     return `<p class="sub">逐张学习今天的重点词。点卡片翻看词义，也可以左右用按钮切换。</p>${ui.notice ? `<p class="pill" id="vocab-status">${esc(ui.notice)}</p>` : ""}<div class="vocab-swipe" data-vocab-swipe><div class="vocab-swipe-top"><span class="pill">今日韩语词汇</span><span>${index + 1} / ${day.words.length}</span></div><article class="vocab-study-card" data-act="flip-vocab"><div class="vocab-card-front ${ui.flipped ? "hidden" : ""}"><small>轻触翻看词义</small><b>${esc(word.word)}</b><span>${esc(word.rom)}</span><small>${esc(word.pos)}</small></div><div class="vocab-card-back ${ui.flipped ? "" : "hidden"}"><b>${esc(word.word)}</b><p>${esc(word.zh)}</p><small>${esc(word.example)} · ${esc(word.exampleZh)}</small></div></article><div class="vocab-swipe-controls"><button type="button" class="secondary" data-act="vocab-move" data-dir="-1" ${index === 0 ? "disabled" : ""}>← 上一个</button><button type="button" class="secondary" data-act="say" data-text="${esc(word.word)}" data-lang="ko">🔊 发音</button><button type="button" class="${saved ? "secondary" : "primary"}" data-act="${saved ? "remove-word" : "save-known"}" data-word="${esc(word.word)}" data-lang="ko" data-day="${day.day}">${saved ? "已收藏 · 移除" : "＋ 加入生词本"}</button><button type="button" class="secondary" data-act="miss-word" data-word="${esc(word.word)}" data-day="${day.day}" ${marked ? "disabled" : ""}>${marked ? "已标记复习" : "还不熟"}</button><button type="button" class="primary" data-act="vocab-move" data-dir="1" ${index === day.words.length - 1 ? "disabled" : ""}>下一个 →</button></div></div><button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="1">下一步</button>`;
   }
   if (step === 2) return `${prog.revealed ? "" : `<p>先不看字，听完再打开文稿。</p>`}${playerHtml({ id: `day-${day.day}`, lines: day.lines, lang: "ko", hideText: !prog.revealed, collapseTools: true })}${prog.revealed ? "" : `<button type="button" class="secondary" data-act="reveal-diary" data-day="${day.day}">盲听完成，打开文稿</button>`}<div class="bar"><button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="2"${prog.revealed ? "" : " disabled"}>下一步</button></div>`;
-  if (step === 3) return day.grammar.map((item) => grammarCard(item, day.day)).join("") + `<button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="3">下一步</button>`;
+  if (step === 3) return day.grammar.map((item) => grammarCard(item, day.day, day.lines)).join("") + `<button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="3">下一步</button>`;
   if (step === 4) return `<p>可以跟读今天的关键句，也可以去咖啡馆把同一场景说完。两条路完成一条即可。</p>${day.keyLines.map((index) => { const links = annotate(day.lines[index].text || "", "ko", []); rememberLinks(`day-${day.day}:${index}`, links); return `<article class="card"><p>${esc(day.lines[index].text)}</p><p class="muted">${esc(day.lines[index].zh)}</p>${links.length ? `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="day-${day.day}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>` : ""}<button type="button" data-act="shadow-start" data-text="${esc(day.lines[index].text)}" data-lang="ko" data-day="${day.day}">跟读这句</button></article>`; }).join("")}<div id="shadow-box">${ui.shadow.html || ""}</div><p><a class="primary" href="#/cafe/${day.cafe}">去咖啡馆：${esc(sceneById(day.cafe)?.title || "")}</a></p>${state.cafeDone[day.cafe] ? `<p class="pill">这个场景已经走完</p>` : ""}<button type="button" class="primary diary-next" data-act="diary-next" data-day="${day.day}" data-step="4">下一步</button>`;
   const missed = prog.missed || [];
   return `<p>${esc(day.recap)}</p><h2>今天的词</h2><div class="pills">${day.words.map((word) => `<span class="pill">${esc(word.word)} ${esc(word.zh)}</span>`).join("")}</div><h2>今天的句型</h2>${day.grammar.map((item) => `<p><b>${esc(item.title)}</b> ${esc(item.attach)}</p>`).join("")}<h2>还不熟的</h2>${missed.length ? `<div class="pills">${missed.map((word) => `<span class="pill">${esc(word)}</span>`).join("")}</div>` : `<p class="muted">这一天没有标出不熟的词。完成时，跟读里读错的词也会自动进生词本。</p>`}<button type="button" class="primary" data-act="finish-day" data-day="${day.day}">完成今天，打卡并打开下一天</button>`;
 }
 
-function grammarCard(item, day) {
-  return `<article class="card"><span class="pill">${day ? `第 ${day} 天` : "语法库"}</span><h2>${esc(item.title)}</h2><p>${esc(item.structure)}</p><p>${esc(item.attach)}</p>${item.examples.map((example) => `<p><button type="button" class="word" data-act="word" data-word="${esc(example.ko.split(" ")[0])}" data-lang="ko" data-sentence="${esc(example.ko)}" data-zh="${esc(example.zh)}">${esc(example.ko)}</button><br><small>${esc(example.zh)}</small> <button type="button" data-act="say" data-text="${esc(example.ko)}" data-lang="ko">听</button></p>`).join("")}<p>${esc(item.drill.prompt)}</p><div class="choices">${item.drill.choices.map((choice) => `<button type="button" data-act="drill" data-day="${day || ""}" data-out="${esc(choice.out)}">${esc(choice.x)}</button>`).join("")}</div><p id="drill-${day || item.id}"></p></article>`;
+function grammarCard(item, day, lines = null) {
+  const id = item.id || item.title;
+  // Diary context only: quote the day's dialogue lines that use the pattern.
+  const dialogue = lines ? matchDialogueLines(item.title, lines) : [];
+  const shownDialogue = dialogue.map((hit) => hit.text);
+  // An example is a duplicate when it equals a shown line, or when it is
+  // the leading sentence of one (e.g. example "담요를 드릴까요?" vs line
+  // "담요를 드릴까요? 조금 추우세요?").
+  const isShown = (ko) =>
+    shownDialogue.some(
+      (text) =>
+        text === ko ||
+        (text.startsWith(ko) && (text[ko.length] === " " || /[?？.!。]/.test(text[ko.length] || ""))),
+    );
+  const others = (item.examples || []).filter((example) => !isShown(example.ko));
+  // The usage guide is AI-generated once per item and cached in state; while
+  // it generates, the slot shows a placeholder that ensureGrammarGuides()
+  // fills after render. The entry travels on the slot so no lookup is needed.
+  const guide = state.grammarGuides?.[id] || null;
+  const guideEntry = JSON.stringify({
+    id,
+    title: item.title,
+    meaning: item.meaning || "",
+    structure: item.structure,
+    attach: item.attach,
+    examples: (item.examples || []).slice(0, 2),
+  });
+  const guideHtml = guide
+    ? renderGrammarGuide(guide)
+    : `<p class="muted">小源正在准备用法小抄…</p>`;
+  const exampleHtml = (example) => `<p><button type="button" class="word" data-act="word" data-word="${esc(example.ko.split(" ")[0])}" data-lang="ko" data-sentence="${esc(example.ko)}" data-zh="${esc(example.zh)}">${esc(example.ko)}</button><br><small>${esc(example.zh)}</small> <button type="button" data-act="say" data-text="${esc(example.ko)}" data-lang="ko">听</button></p>`;
+  return `<article class="card grammar-card"><span class="pill">${day ? `第 ${day} 天` : "语法库"}</span><h2>${esc(item.title)}</h2><p>${esc(item.structure)}</p><p>${esc(item.attach)}</p><div class="grammar-two-col">${dialogue.length ? `<section><h3>✦ 对话里就是这么用的</h3>${dialogue.map((hit) => `<div class="grammar-dialogue-line"><span class="grammar-line-meta">${esc(hit.speaker)} · 第 ${hit.index + 1} 句</span><p>${highlightEnding(hit.text, hit)}</p><p class="muted">${esc(hit.zh)}</p><button type="button" data-act="say" data-text="${esc(hit.text)}" data-lang="ko">听</button></div>`).join("")}</section>` : ""}<section><h3>✦ 用法小抄</h3><div class="grammar-guide-box" data-guide-for="${esc(id)}" data-guide-entry="${esc(guideEntry)}">${guideHtml}</div></section></div>${others.length ? `<h3>✦ 再多看几个例子</h3>${others.map(exampleHtml).join("")}` : ""}<button type="button" class="primary" data-act="grammar-ai" data-id="${esc(id)}">✦ 让小源讲讲这个语法</button><div class="grammar-ai-out"></div></article>`;
 }
 
 function mapRange(index, total) {
@@ -529,7 +561,7 @@ export function grammarListHtml(list) {
     }
     const open = g.open === entry.id;
     const stars = "★".repeat(entry.freq) + "☆".repeat(5 - entry.freq);
-    return `<article class="card grammar-row${open ? " open" : ""}"><button type="button" class="grammar-head" data-act="grammar-open" data-id="${esc(entry.id)}"><span class="grammar-title">${esc(entry.title)}</span><span class="grammar-meta"><span class="pill level-badge">TOPIK ${entry.level} · ${levelBand(entry.level)}</span><span class="freq" title="常用度 ${entry.freq}/5">${stars}</span></span><span class="grammar-meaning">${esc(entry.meaning)}</span>${entry.day ? `<span class="pill">第 ${entry.day} 天 · ${esc(entry.scene || "")}</span>` : ""}</button>${open ? `<div class="grammar-detail">${grammarCard(entry, entry.day || null)}<div id="grammar-ai-out"></div><button type="button" class="secondary" data-act="grammar-ai" data-id="${esc(entry.id)}">让小源讲细一点</button></div>` : ""}</article>`;
+    return `<article class="card grammar-row${open ? " open" : ""}"><button type="button" class="grammar-head" data-act="grammar-open" data-id="${esc(entry.id)}"><span class="grammar-title">${esc(entry.title)}</span><span class="grammar-meta"><span class="pill level-badge">TOPIK ${entry.level} · ${levelBand(entry.level)}</span><span class="freq" title="常用度 ${entry.freq}/5">${stars}</span></span><span class="grammar-meaning">${esc(entry.meaning)}</span>${entry.day ? `<span class="pill">第 ${entry.day} 天 · ${esc(entry.scene || "")}</span>` : ""}</button>${open ? `<div class="grammar-detail">${grammarCard(entry, entry.day || null)}</div>` : ""}</article>`;
   };
   if (g.sort === "cat" && g.cat === "全部") {
     return head + GRAMMAR_CATEGORIES.map((cat) => {
