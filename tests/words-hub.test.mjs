@@ -57,8 +57,8 @@ test("words hub is language-aware: English side shows English books and words", 
     const incoming = JSON.parse(before);
     incoming.activeLang = "en";
     incoming.words = {
-      ko: [{ id: "ko:가다", word: "가다", lang: "ko", meaning: "去", due: "2026-01-01", streak: 0, wrongCount: 0 }],
-      en: [{ id: "en:abandon", word: "abandon", lang: "en", meaning: "放弃", due: "2026-01-01", streak: 0, wrongCount: 0 }],
+      ko: [{ id: "ko:가다", word: "가다", lang: "ko", meaning: "去", streak: 0, wrongCount: 0 }],
+      en: [{ id: "en:abandon", word: "abandon", lang: "en", meaning: "放弃", streak: 0, wrongCount: 0 }],
     };
     importData(JSON.stringify(incoming));
     const list = render(route("#/words/list"));
@@ -104,4 +104,96 @@ test("books tab: a book with no plan shows 开始背这本, never 这本背完�
   } finally {
     importData(before);
   }
+});
+
+test("review chooser: scope + count chips, live pool count, no 到期 anywhere", () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.activeLang = "ko";
+    incoming.words = {
+      ko: [
+        { id: "ko:가다", word: "가다", lang: "ko", meaning: "去", streak: 0, wrongCount: 3, learnedDate: "2026-01-03", bookId: "topik-1" },
+        { id: "ko:오다", word: "오다", lang: "ko", meaning: "来", streak: 2, wrongCount: 0, learnedDate: "2026-01-01", bookId: "topik-1" },
+      ],
+      en: [],
+    };
+    importData(JSON.stringify(incoming));
+    const html = render(route("#/review"));
+    assert.match(html, /想练哪些词/);
+    assert.match(html, /全部已学的/);
+    assert.match(html, /常错的/);
+    assert.match(html, /还没掌握的/);
+    assert.match(html, /今天新学的/);
+    assert.match(html, /TOPIK 初级/);
+    assert.match(html, /这次会练 2 个词/);
+    assert.match(html, /开始复习/);
+    assert.doesNotMatch(html, /到期/);
+    assert.doesNotMatch(html, /间隔复习/);
+  } finally {
+    importData(before);
+  }
+});
+
+test("review chooser with an empty vocab book asks the user to learn first", () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.words = { ko: [], en: [] };
+    importData(JSON.stringify(incoming));
+    assert.match(render(route("#/review")), /先去学点新词吧/);
+  } finally {
+    importData(before);
+  }
+});
+
+test("today tab counts unmastered words and links to 复习, never 到期", () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.activeLang = "ko";
+    incoming.plans = { "topik-1": { bookId: "topik-1", lang: "ko", daily: 20, targetDate: "", nextIndex: 0, days: {} } };
+    incoming.words = {
+      ko: [
+        { id: "ko:가다", word: "가다", lang: "ko", meaning: "去", streak: 0, wrongCount: 0 },
+        { id: "ko:오다", word: "오다", lang: "ko", meaning: "来", streak: 2, wrongCount: 0 },
+      ],
+      en: [],
+    };
+    importData(JSON.stringify(incoming));
+    const html = render(route("#/words"));
+    assert.match(html, /还有 1 个词没掌握/);
+    assert.match(html, /去复习/);
+    assert.doesNotMatch(html, /到期/);
+    assert.doesNotMatch(html, /复习到期的/);
+    const list = render(route("#/words/list"));
+    assert.doesNotMatch(list, /到期/);
+    assert.doesNotMatch(list, /下次 /);
+  } finally {
+    importData(before);
+  }
+});
+
+test("stored due dates are dropped on load", () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.words = {
+      ko: [{ id: "ko:가다", word: "가다", lang: "ko", meaning: "去", due: "2026-01-01", intervalIndex: 2, intervalDays: 2, streak: 0, wrongCount: 0 }],
+      en: [],
+    };
+    importData(JSON.stringify(incoming));
+    assert.equal(state.words.ko[0].due, undefined);
+    assert.equal(state.words.ko[0].intervalIndex, undefined);
+    assert.equal(state.words.ko[0].intervalDays, undefined);
+    assert.equal(state.words.ko[0].streak, 0, "streak and wrongCount survive the purge");
+  } finally {
+    importData(before);
+  }
+});
+
+test("diary map: locked day cards show just 🔒, no per-card text", () => {
+  const html = render(route("#/diary"));
+  assert.match(html, /<small>🔒<\/small>/);
+  assert.doesNotMatch(html, /<small>完成第/);
 });
