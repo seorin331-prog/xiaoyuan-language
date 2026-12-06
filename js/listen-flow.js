@@ -613,6 +613,10 @@ export async function ensureListenFlow() {
   if (typeof document === "undefined" || typeof location === "undefined") return false;
   const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
   if (parts[0] !== "listen" || !parts[1]) return false;
+  // tab 就在地址里(parts[2]),别用外面没声明的变量:之前这里直接读了
+  // 一个不存在的 tab,整个后台补齐(翻译/画线/分段/预习词)一打开就报错
+  // 停掉,单元测试里 document 不存在又走不到这行,所以一直没被发现。
+  const tab = parts[2] || "transcript";
   const piece = pieceById(parts[1]) || state.imports.find((item) => item.id === parts[1]);
   if (!piece) return false;
   const lines = state.edits[piece.id] || piece.lines || [];
