@@ -36,7 +36,18 @@ export function bar(done, total) {
   return `<div class="meter"><span style="width:${width}%"></span></div><p class="muted">${done} / ${total}</p>`;
 }
 
-export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false, base = 0, segPlay = false, detailMode = false, missed = null, hideControls = false }) {
+// 盲听里糊住的文稿:只看个大概(有几句、每句多长),看不清字,点了也不读;
+// 听不懂那句(ui.blindReveal)才露出来。中文也不露,盲听就是不看字幕。
+// 只给听力流程的盲听用(blurText),日记盲听还是只有进度行。
+function blindLinesHtml(lines, base) {
+  return `<div class="lines blind-lines">${lines.map((line, index) => {
+    const idx = base + index;
+    const revealed = ui.blindReveal === idx;
+    return `<p class="blind-line${revealed ? " revealed" : ""}"><span class="blind-text"${revealed ? "" : " aria-hidden=\"true\""}>${esc(line.text || "")}</span></p>`;
+  }).join("")}</div>`;
+}
+
+export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false, base = 0, segPlay = false, detailMode = false, missed = null, hideControls = false, blurText = false }) {
   ui.piece = id || "";
   // cap 只剩一个意思:盲听就 "off"(整行字都藏着),不盲听就按字幕设置来。
   const cap = hideText ? "off" : "bi";
@@ -65,7 +76,7 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       <button type="button" class="${ui.loop ? "primary" : "secondary"}" data-act="loop">${ui.loop ? "循环中" : "循环本句"}</button>
     </div>`}
     ${media}
-    ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, base + index, lang, manuals, cap, showLinks, detailMode, missed)).join("")}</div>`}
+    ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>${blurText ? blindLinesHtml(lines, base) : ""}` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, base + index, lang, manuals, cap, showLinks, detailMode, missed)).join("")}</div>`}
     <div class="bar">
       ${collapseTools ? `<button type="button" class="secondary" data-act="player-more">${ui.playerMore ? "收起" : "更多"}</button>${ui.playerMore ? tools : ""}` : tools}
     </div>
