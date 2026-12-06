@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { familiarity, isMastered, scheduleWord } from "../js/progress.js";
+import { applyGrade, familiarity, isMastered } from "../js/progress.js";
 import {
   buildChoices,
   completeDates,
@@ -9,11 +9,14 @@ import {
   learnBatch,
   nextLearnRound,
   pickDistractors,
+  pickReviewPool,
   planDay,
   planProgress,
+  quizableWords,
   roundComplete,
   studyStreak,
   todayTasks,
+  unmasteredCount,
   weekReport,
 } from "../js/study-plan.js";
 
@@ -35,35 +38,23 @@ test("familiarity: 新词 → 眼熟 (1 correct) → 掌握 (2 consecutive corre
   assert.equal(isMastered({ streak: 2 }), true);
 });
 
-test("scheduleWord advances intervals [0,1,2,4,7,15] and tracks streak/wrongCount", () => {
-  let word = scheduleWord({ intervalIndex: -1, lapses: 0 }, 2, "2026-01-01");
-  assert.equal(word.intervalIndex, 0);
-  assert.equal(word.due, "2026-01-01");
+test("applyGrade tracks streak/wrongCount and never sets a due date", () => {
+  let word = applyGrade({ lapses: 0 }, 2, "2026-01-01");
+  assert.equal(word.due, undefined);
+  assert.equal(word.intervalIndex, undefined);
   assert.equal(word.streak, 1);
+  assert.equal(word.lastReviewed, "2026-01-01");
   assert.equal(familiarity(word), "眼熟");
-  word = scheduleWord(word, 2, "2026-01-01");
-  assert.equal(word.intervalIndex, 1);
-  assert.equal(word.due, "2026-01-02");
+  word = applyGrade(word, 2, "2026-01-01");
   assert.equal(word.streak, 2);
   assert.equal(familiarity(word), "掌握");
-  word = scheduleWord(word, 2, "2026-01-02");
-  assert.equal(word.intervalIndex, 2);
-  assert.equal(word.due, "2026-01-04");
-  word = scheduleWord(word, 2, "2026-01-04");
-  assert.equal(word.due, "2026-01-08");
-  word = scheduleWord(word, 2, "2026-01-08");
-  assert.equal(word.due, "2026-01-15");
-  word = scheduleWord(word, 2, "2026-01-15");
-  assert.equal(word.intervalIndex, 5);
-  assert.equal(word.due, "2026-01-30");
-  // grade 1 stays and breaks the streak; grade 0 goes back to interval 0.
-  const fuzzy = scheduleWord({ intervalIndex: 3, lapses: 0, streak: 2 }, 1, "2026-01-10");
-  assert.equal(fuzzy.intervalIndex, 3);
-  assert.equal(fuzzy.due, "2026-01-11");
+  // grade 1 resets the streak; grade 0 counts a miss and resets it too.
+  const fuzzy = applyGrade({ lapses: 0, streak: 2 }, 1, "2026-01-10");
+  assert.equal(fuzzy.due, undefined);
   assert.equal(fuzzy.streak, 0);
-  const wrong = scheduleWord({ intervalIndex: 3, lapses: 0, streak: 2, wrongCount: 1 }, 0, "2026-01-10");
-  assert.equal(wrong.intervalIndex, 0);
-  assert.equal(wrong.due, "2026-01-10");
+  assert.equal(fuzzy.unstable, true);
+  const wrong = applyGrade({ lapses: 0, streak: 2, wrongCount: 1 }, 0, "2026-01-10");
+  assert.equal(wrong.due, undefined);
   assert.equal(wrong.streak, 0);
   assert.equal(wrong.wrongCount, 2);
   assert.equal(wrong.lapses, 1);
@@ -105,13 +96,11 @@ test("planDay defaults and dayComplete rules", () => {
   const day = planDay(plan, "2026-01-03");
   assert.deepEqual(day, { learned: false, learnedCount: 0, reviewed: false, reviewedCount: 0 });
   assert.equal(planDay(plan, "2026-01-03"), day, "same object on second call");
-  assert.equal(dayComplete(plan, "2026-01-03", 5), false, "not learned yet");
+  assert.equal(dayComplete(plan, "2026-01-03"), false, "nothing done yet");
   day.learned = true;
-  assert.equal(dayComplete(plan, "2026-01-03", 5), false, "learned but reviews still due");
-  day.reviewed = true;
-  assert.equal(dayComplete(plan, "2026-01-03", 5), true);
-  const plan2 = { days: { "2026-01-03": { learned: true, reviewed: false } } };
-  assert.equal(dayComplete(plan2, "2026-01-03", 0), true, "nothing due counts as reviewed");
+  assert.equal(dayComplete(plan, "2026-01-03"), true, "new words done is enough on its own");
+  const plan2 = { days: { "2026-01-03": { learned: false, reviewed: true } } };
+  assert.equal(dayComplete(plan2, "2026-01-03"), true, "a finished review round is enough on its own");
 });
 
 test("studyStreak counts complete days, ending today or yesterday", () => {
@@ -122,32 +111,36 @@ test("studyStreak counts complete days, ending today or yesterday", () => {
           "2026-01-01": { learned: true, reviewed: true },
           "2026-01-02": { learned: true, reviewed: true },
           "2026-01-03": { learned: true, reviewed: true },
+          // Learned-only and reviewed-only days count too (either is enough).
+          "2026-01-04": { learned: true, reviewed: false },
+          "2026-01-05": { learned: false, reviewed: true },
         },
       },
     },
   };
-  assert.deepEqual(completeDates(state), ["2026-01-01", "2026-01-02", "2026-01-03"]);
+  assert.deepEqual(completeDates(state), ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"]);
   assert.equal(studyStreak(state, "2026-01-03"), 3);
-  assert.equal(studyStreak(state, "2026-01-04"), 3, "today not done yet, streak still shows");
-  assert.equal(studyStreak(state, "2026-01-05"), 0, "a missed day breaks the streak");
+  assert.equal(studyStreak(state, "2026-01-04"), 4, "today not done yet, streak still shows");
+  assert.equal(studyStreak(state, "2026-01-06"), 5, "one undone day still shows yesterday's streak");
+  assert.equal(studyStreak(state, "2026-01-07"), 0, "two missed days break the streak");
 });
 
-test("todayTasks counts remaining new words and due reviews", () => {
+test("todayTasks counts remaining new words and unmastered words", () => {
   const state = {
     plans: {
       "topik-1": { bookId: "topik-1", lang: "ko", daily: 20, nextIndex: 40, days: { "2026-01-03": { learned: false, learnedCount: 0, reviewed: false, reviewedCount: 0 } } },
       ielts: { bookId: "ielts", lang: "en", daily: 10, nextIndex: 0, days: { "2026-01-03": { learned: true, learnedCount: 10, reviewed: false, reviewedCount: 0 } } },
     },
     words: {
-      ko: [{ word: "가다", meaning: "去", due: "2026-01-03" }, { word: "오다", meaning: "来", due: "2026-01-04" }],
-      en: [{ word: "go", meaning: "去", due: "2026-01-02" }, { word: "nope", meaning: "", due: "2026-01-01" }],
+      ko: [{ word: "가다", meaning: "去", streak: 0 }, { word: "오다", meaning: "来", streak: 2 }],
+      en: [{ word: "go", meaning: "去", streak: 1 }, { word: "nope", meaning: "", streak: 0 }],
     },
   };
   const tasks = todayTasks(state, "2026-01-03");
   assert.equal(tasks.newRemaining, 20, "only the unfinished plan counts");
   assert.equal(tasks.newDone, 10);
-  assert.equal(tasks.dueKo, 1);
-  assert.equal(tasks.dueEn, 1, "words without a meaning are not quizable");
+  assert.equal(tasks.unmasteredKo, 1, "only 新词/眼熟 count; 掌握 does not");
+  assert.equal(tasks.unmasteredEn, 1, "words without a meaning cannot be reviewed");
 });
 
 test("planProgress and weekReport: learned/mastered, weekly counts", () => {
@@ -189,4 +182,43 @@ test("filterWordList: familiarity statuses and 常错的", () => {
   assert.deepEqual(filterWordList(list, "wrong").map((word) => word.word), ["먹다", "보다"], "wrongCount >= 2; missed once is not 常错");
   assert.deepEqual(filterWordList(list, "nope"), list);
   assert.deepEqual(filterWordList(null, "掌握"), []);
+});
+
+// Review pools are user-chosen, never scheduled: scope + count, with
+// 常错的 first, then unmastered, then mastered to fill the rest.
+const POOL = [
+  { word: "a-wrong-new", meaning: "甲", streak: 0, wrongCount: 3, learnedDate: "2026-01-03", bookId: "topik-1" },
+  { word: "b-wrong-mastered", meaning: "乙", streak: 2, wrongCount: 2, learnedDate: "2026-01-02", bookId: "topik-1" },
+  { word: "c-new", meaning: "丙", streak: 0, wrongCount: 0, learnedDate: "2026-01-03", bookId: "topik-1" },
+  { word: "d-familiar", meaning: "丁", streak: 1, wrongCount: 0, learnedDate: "2026-01-01", bookId: "topik-2" },
+  { word: "e-mastered", meaning: "戊", streak: 2, wrongCount: 0, learnedDate: "2026-01-01", bookId: "topik-2" },
+  { word: "f-no-meaning", meaning: "", streak: 0, wrongCount: 5, learnedDate: "2026-01-03", bookId: "topik-1" },
+];
+
+test("pickReviewPool: priority order is 常错的, then unmastered, then mastered", () => {
+  assert.deepEqual(
+    pickReviewPool(POOL, "all", 20, "2026-01-03").map((word) => word.word),
+    ["a-wrong-new", "b-wrong-mastered", "c-new", "d-familiar", "e-mastered"],
+    "words without a meaning can never be quizzed",
+  );
+  assert.deepEqual(pickReviewPool(POOL, "all", 2, "2026-01-03").map((word) => word.word), ["a-wrong-new", "b-wrong-mastered"]);
+  assert.equal(pickReviewPool(POOL, "all", "all", "2026-01-03").length, 5);
+  assert.deepEqual(pickReviewPool(POOL, "all", 0, "2026-01-03"), []);
+});
+
+test("pickReviewPool: scopes narrow the pool in the same priority order", () => {
+  assert.deepEqual(pickReviewPool(POOL, "wrong", 20, "2026-01-03").map((word) => word.word), ["a-wrong-new", "b-wrong-mastered"]);
+  assert.deepEqual(pickReviewPool(POOL, "unmastered", 20, "2026-01-03").map((word) => word.word), ["a-wrong-new", "c-new", "d-familiar"]);
+  assert.deepEqual(pickReviewPool(POOL, "today", 20, "2026-01-03").map((word) => word.word), ["a-wrong-new", "c-new"]);
+  assert.deepEqual(pickReviewPool(POOL, "today", 20, "2026-01-02").map((word) => word.word), ["b-wrong-mastered"]);
+  assert.deepEqual(pickReviewPool(POOL, "book", 20, "2026-01-03", { bookId: "topik-2" }).map((word) => word.word), ["d-familiar", "e-mastered"]);
+  assert.deepEqual(pickReviewPool(POOL, "book", 20, "2026-01-03", { bookId: "nope" }), []);
+  assert.deepEqual(pickReviewPool([], "all", 20, "2026-01-03"), []);
+  assert.deepEqual(pickReviewPool(null, "wrong", 20, "2026-01-03"), []);
+});
+
+test("quizableWords and unmasteredCount: meaning-less words are not reviewable", () => {
+  assert.equal(quizableWords(POOL).length, 5);
+  assert.equal(unmasteredCount(POOL), 3, "a, c, d are 新词/眼熟; b and e are 掌握");
+  assert.equal(unmasteredCount([]), 0);
 });
