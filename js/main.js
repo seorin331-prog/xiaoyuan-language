@@ -3,6 +3,7 @@ import { setQuotaHandler } from "./audio.js";
 import { dispatch, onChange, onGrammarInput, setRenderer } from "./dispatch.js";
 import { openQuota, closeSheet } from "./sheets.js";
 import { save, state } from "./store.js";
+import { initCloud, onCloudChange } from "./cloud.js";
 import { dayKey, esc } from "./util.js";
 import { ui } from "./session.js";
 import { render } from "./views.js";
@@ -191,6 +192,14 @@ document.body.addEventListener("submit", (event) => {
 
 window.addEventListener("hashchange", draw);
 draw();
+
+// Cloud login restores its session in the background and syncs once. Sync
+// status changes only re-render the 我的 page — everywhere else a background
+// push must never interrupt what the user is doing (e.g. audio playback).
+onCloudChange(() => {
+  if ((route().parts[0] || "") === "me") draw();
+});
+initCloud();
 
 setInterval(() => {
   if (document.hidden) return;
