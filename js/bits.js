@@ -87,7 +87,7 @@ function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false, det
     <p class="zh ${zhHidden ? "hidden" : ""}">${esc(line.zh || "")}</p>
     ${missed?.has(index) ? `<p class="missed-badge">⚠ 上次盲听没听懂</p>` : ""}
     <div class="bar">
-      ${detailMode || cap === "off" ? "" : `<button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
+      ${detailMode || cap === "off" ? "" : `<button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button>`}
     </div>
   </article>`;
 }
