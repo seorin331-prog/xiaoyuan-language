@@ -220,6 +220,38 @@ ${lang === "ko" ? "罗马音" : "音标"}：……
 例句2：<${language}原创例句> | <中文翻译>`;
 }
 
+// 画线短语的 AI 讲解:这句里的意思 + 用法 + 1-2 个原创例句,小源口吻,
+// 别写成词典体。调用方把短语所在的那句当语境传进来。
+export function phraseExplanationPrompt({ phrase, lang, sentence, zh }) {
+  const language = lang === "ko" ? "韩语" : "英语";
+  return `用简体中文给中国学习者讲讲这个${language}短语：“${phrase}”。${sentence ? `它出自这句课文：“${sentence}”${zh ? `（中文：${zh}）` : ""}。` : ""}请严格按下面格式返回，不要多余文字，不要 markdown：
+这句里的意思：……（结合这句的语境，一句话）
+用法：……（什么时候用、跟什么词搭，一两句话，口语一点）
+例句1：<${language}原创例句> | <中文翻译>
+例句2：<${language}原创例句> | <中文翻译>`;
+}
+
+// 解析上面那份固定格式:意思 / 用法 / 例句 1-2,多余行直接跳过。
+export function parsePhraseExplanation(text) {
+  const out = { meaning: "", usage: "", examples: [] };
+  for (const raw of String(text || "").split(/\n+/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = line.match(/^(这句里的意思|意思|用法|例句\s*[12]?)\s*[：:]\s*(.*)$/);
+    if (!m) continue;
+    const key = m[1].replace(/\s/g, "");
+    const value = m[2].trim();
+    if (!value) continue;
+    if (key === "这句里的意思" || key === "意思") out.meaning = value;
+    else if (key === "用法") out.usage = value;
+    else if (key.startsWith("例句")) {
+      const [t, z] = value.split("|").map((s) => s.trim().replace(/[<>]/g, ""));
+      if (t) out.examples.push({ text: t, zh: z || "" });
+    }
+  }
+  return out;
+}
+
 // How many subtitle lines go into one AI translation request. 15 keeps the
 // Chinese output comfortably under the /api/ai 1200-token cap even for long
 // merged subtitle sentences.
