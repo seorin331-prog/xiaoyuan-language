@@ -52,14 +52,19 @@ export function isEmptyState(s) {
 
 // Nickname rule for a pull: a nickname the user set on this device must not
 // be clobbered by the default one stored in the cloud. When the cloud
-// nickname is also non-default, trust the cloud copy (it was set somewhere
-// deliberately). Pure, so it can be unit-tested.
-export function mergeNickname(localNick, cloudNick) {
+// nickname is also non-default, the one changed more recently wins — the
+// cloud row's updated_at only says when ANY data was last pushed, not when
+// its nickname was set, so a stale cloud name must not beat a nickname she
+// just set here. nicknameAt is 0 on rows saved before it existed, so an
+// untracked cloud name still wins (the old behaviour) and a freshly set
+// local name beats an untracked one. Pure, so it can be unit-tested.
+export function mergeNickname(localNick, cloudNick, localNickAt = 0, cloudNickAt = 0) {
   const local = String(localNick || "").trim();
   const cloud = String(cloudNick || "").trim();
   const localSet = local !== "" && local !== DEFAULT_NICKNAME;
   const cloudSet = cloud !== "" && cloud !== DEFAULT_NICKNAME;
   if (localSet && !cloudSet) return local;
+  if (localSet && cloudSet && (localNickAt || 0) > (cloudNickAt || 0)) return local;
   if (cloudSet) return cloud;
   return local || DEFAULT_NICKNAME;
 }
@@ -230,15 +235,19 @@ export async function reconcile() {
       stashBackup();
       // A pull replaces the whole local record, nickname included. Keep a
       // nickname set on this device when the cloud copy is still the
-      // default — otherwise the name she just set reverts on login.
+      // default — otherwise the name she just set reverts on login. The
+      // change times decide when both sides set a name: a stale cloud name
+      // must not beat one she just set here.
       const localNick = state.user?.nickname || "";
+      const localNickAt = state.user?.nicknameAt || 0;
       // importData() saves locally, which would schedule a push of the very
       // data we just pulled — skip that one round.
       suppressNextPush = true;
       importData(row.data);
-      const kept = mergeNickname(localNick, state.user?.nickname || "");
+      const kept = mergeNickname(localNick, state.user?.nickname || "", localNickAt, state.user?.nicknameAt || 0);
       if (kept !== (state.user?.nickname || "")) {
         state.user.nickname = kept;
+        if (kept === localNick) state.user.nicknameAt = localNickAt;
         save(); // uploads on the next push, so the cloud learns the name too
       }
       setCloud({ status: "synced", lastSyncAt: Date.now(), message: "" });
