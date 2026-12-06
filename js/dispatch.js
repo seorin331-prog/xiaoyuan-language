@@ -4,24 +4,27 @@ import { resetGrammarLoad } from "../content/grammar/index.js";
 import { grammarListHtml } from "./views.js";
 import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
-import { isPlaying, loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
+import { isPlaying, loopSpeak, playbackPaused, playbackPosition, playbackText, setRate, setTimeupdateHandler, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openListenMore, openListenSentence, openPhrase, openSheet, openSubtitleSettings, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
+import { closeSheet, fillExplain, fillGrammarExplain, openLink, openListenMore, openListenSentence, openPhrase, openSheet, openSubtitleSettings, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, recognizeSpeech, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
 import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, pickReviewPool, planDay, reviewQuizKind } from "./study-plan.js";
-import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
+import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, retryTranslations, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
-import { dayKey, download, esc, fmtTime, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
+import { dayKey, download, esc, fmtTime, localExplain, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
 let render = () => {};
 let shadowMode = "lag";
+
+// 合成语音播的时候,timeupdate 到一次就推一次卡拉 OK 高亮。
+setTimeupdateHandler(() => updateKaraoke());
 
 // 字幕“单击显示”时,点一句就把那句的原文/翻译露出来(点的时候还会读那句),
 // 再打开还露着。不显示模式下点也不露,看设置。
@@ -212,8 +215,15 @@ async function run(act, el) {
     el.textContent = "⏸";
     try { await playIndex(ui.index ?? 0); } finally { if (!isPlaying()) el.textContent = "▶"; }
   }
-  if (act === "listen-prev") return playIndex(Math.max(0, (ui.index ?? 0) - 1));
-  if (act === "listen-next-line") { const piece = currentPiece(); const total = (state.edits[piece?.id] || piece?.lines || []).length; return playIndex(Math.min(Math.max(total - 1, 0), (ui.index ?? 0) + 1)); }
+  if (act === "blind-play") {
+    // 盲听的主按钮:正在播就停,没播就从当前句开始播这一段(播完一段才停)。
+    if (isPlaying()) { stopAudio(); el.textContent = "▶"; return; }
+    el.textContent = "⏸";
+    try { await playSegment(ui.index ?? 0); } finally { if (!isPlaying()) el.textContent = "▶"; }
+  }
+  if (act === "retry-translations") return retryTranslationsAction(el);
+  if (act === "listen-prev") return playIndex(clampListenIndex((ui.index ?? 0) - 1));
+  if (act === "listen-next-line") return playIndex(clampListenIndex((ui.index ?? 0) + 1));
   if (act === "listen-rate") return cycleRate(el);
   if (act === "listen-sub") { ui.hideZh = !ui.hideZh; return render(); }
   if (act === "subtitle-settings") return openSubtitleSettings();
@@ -497,6 +507,8 @@ function finishDay(day) {
 
 async function startShadow(el) {
   const lang = el.dataset.lang || state.activeLang;
+  // 跟读卡片读的那句记成当前句,卡拉 OK 才找得到要亮的行。
+  if (el.dataset.line != null) ui.index = Number(el.dataset.line);
   if (el.dataset.piece && el.dataset.line != null) countListen(el.dataset.piece, Number(el.dataset.line));
   const box = document.getElementById("shadow-box");
   if (!state.settings.shadowIntroSeen) {
@@ -874,6 +886,8 @@ export function syncListenTime(media) {
   if (cur && Number.isFinite(media.currentTime)) cur.textContent = fmtTime(media.currentTime);
   if (total && Number.isFinite(media.duration) && media.duration > 0) total.textContent = fmtTime(media.duration);
   if (seek && Number.isFinite(media.duration) && media.duration > 0) seek.value = String(Math.round((media.currentTime / media.duration) * 100));
+  // 原音频的 timeupdate 到一次,卡拉 OK 的亮词就推一次。
+  updateKaraoke();
 }
 
 // 转录页拖时间滑块:有原音频就按百分比跳时间,没原音频(TTS 课)就跳句子。
@@ -887,7 +901,10 @@ async function listenSeek(el) {
     syncListenTime(media);
     return;
   }
-  await playIndex(Math.max(0, Math.min(piece.lines.length - 1, Number(el.value) || 0)));
+  // 练习页的进度条按段里算,播的时候要加上段首的偏移。
+  const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  const base = parts[0] === "listen" && parts[2] === "practice" ? (ui.segBase || 0) : 0;
+  await playIndex(Math.max(0, Math.min(piece.lines.length - 1, base + (Number(el.value) || 0))));
 }
 
 async function ensureImportedMedia(piece) {
@@ -972,7 +989,7 @@ async function playIndex(index) {
     imported.ontimeupdate = () => {
       if (end && imported.currentTime >= Number(end)) {
         if (ui.loop) imported.currentTime = start;
-        else imported.pause();
+        else { imported.pause(); updateKaraoke(); }
       }
     };
     await imported.play();
@@ -986,7 +1003,7 @@ async function playIndex(index) {
     media.ontimeupdate = () => {
       if (line.end && media.currentTime >= line.end) {
         if (ui.loop) media.currentTime = Number(line.start) || 0;
-        else media.pause();
+        else { media.pause(); updateKaraoke(); }
       }
     };
     await media.play();
@@ -1034,17 +1051,58 @@ function highlight(index) {
   if (piece && !piece.mediaKey) {
     const seek = document.getElementById("listen-seek");
     const cur = document.getElementById("listen-time-cur");
-    if (seek && document.activeElement !== seek) seek.value = String(index);
-    if (cur) cur.textContent = `第 ${index + 1} 句`;
+    // 练习页的进度条按段里算(第 X 句 / 共 Y 句),转录页按整段算。
+    if (seek && document.activeElement !== seek) seek.value = String(onPractice ? shown - 1 : index);
+    if (cur) cur.textContent = onPractice ? `第 ${shown} 句` : `第 ${index + 1} 句`;
   }
+  updateKaraoke();
+}
+
+// 跟读高亮(卡拉 OK):正在读的那句里,读到哪个词就亮哪个词。
+// 词的时间是估的(按词长分),不是真人时间戳。播的不是正文(比如单词
+// 发音)时不亮;停了、播完了、换了句,亮过的词就清掉。
+export function updateKaraoke() {
+  if (typeof document === "undefined") return;
+  const piece = currentPiece();
+  const index = ui.index ?? 0;
+  const line = piece ? (state.edits[piece.id] || piece.lines || [])[index] : null;
+  const row = document.getElementById(`line-${index}`)
+    || document.querySelector(`.line[data-i="${index}"]`)
+    || document.querySelector(`.shadow-text[data-i="${index}"]`);
+  const buttons = row ? [...row.querySelectorAll(".word")] : [];
+  const pos = piece && line ? playbackPosition() : null;
+  let active = -1;
+  if (pos && buttons.length) {
+    let elapsed = -1;
+    let duration = 0;
+    if (pos.kind === "media" && line.start != null && line.end != null) {
+      elapsed = pos.currentTime - Number(line.start);
+      duration = Number(line.end) - Number(line.start);
+    } else if (pos.kind === "tts") {
+      // 合成语音还要对一下正在播的是不是这句(单词发音不亮正文)。
+      const spoken = playbackText();
+      const text = String(line.text || "");
+      if (!spoken || text.startsWith(spoken) || spoken.startsWith(text)) {
+        elapsed = pos.currentTime;
+        duration = pos.duration;
+      }
+    }
+    active = wordIndexAt(buttons.map((b) => (b.textContent || "").length), elapsed, duration);
+  }
+  buttons.forEach((b, i) => b.classList.toggle("word-now", i === active));
+  document.querySelectorAll(".word-now").forEach((b) => {
+    if (!buttons.includes(b)) b.classList.remove("word-now");
+  });
 }
 
 function explainCurrent(el) {
+  // 转录工具条的 AI 讲解和精听里点句子一样,都开听点点式的新底页
+  // (快速理解/重点表达/举一反三/快问/笔记);旧的 openExplain 底页不用了。
   const piece = currentPiece();
-  const line = piece?.lines?.[Number(el.dataset.i)];
+  const lineIdx = Number(el.dataset.i);
+  const line = (state.edits[piece?.id] || piece?.lines || [])[lineIdx];
   if (!line) return;
-  const local = localExplain(line, piece.lang);
-  openExplain({ ...line, ...local, chunks: line.chunks || local.chunks, speech: line.speech || local.speech }, piece.lang);
+  return openSentenceDetail(el);
 }
 
 function ensureEdits(piece) {
@@ -1141,7 +1199,35 @@ function practiceDone(el) {
 
 // 只播当前这一段(练习页的播放按钮)。录音材料按时间戳播,没录音的
 // 材料用朗读逐句播,播到哪句就高亮哪句。
-async function playSegment() {
+// 上一句/下一句:练习页里只在这一段里走,别串到别的段去;转录页走整段。
+function clampListenIndex(next) {
+  const piece = currentPiece();
+  const lines = state.edits[piece?.id] || piece?.lines || [];
+  const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  const onPractice = parts[0] === "listen" && parts[2] === "practice";
+  const lo = onPractice ? (ui.segBase || 0) : 0;
+  const hi = onPractice && ui.segTotal ? lo + ui.segTotal - 1 : Math.max(0, lines.length - 1);
+  return Math.max(lo, Math.min(hi, next));
+}
+
+// 转录页“翻译没取到，点一下重试”:清掉失败标记再补一次,补好了重画,
+// 还是没取到就告诉用户稍后再试。
+async function retryTranslationsAction(el) {
+  const piece = currentPiece();
+  if (!piece) return;
+  el.disabled = true;
+  try {
+    const lines = state.edits[piece.id] || piece.lines || [];
+    const changed = await retryTranslations(piece.id, lines, piece.lang || "en");
+    const stillMissing = lines.some((line) => !(line.zh || "").trim() && (line.text || "").trim());
+    if (changed || !stillMissing) render();
+    else toast("这次还是没取到，稍后再点一次试试。");
+  } finally {
+    el.disabled = false;
+  }
+}
+
+async function playSegment(from) {
   const piece = currentPiece();
   if (!piece) return;
   const lines = state.edits[piece.id] || piece.lines || [];
@@ -1150,7 +1236,9 @@ async function playSegment() {
   if (!group.length) return;
   const base = group[0];
   const segLines = group.map((i) => lines[i]).filter(Boolean);
-  const start = Number(lines[base]?.start ?? 0);
+  // 从第几句开始播(盲听主按钮从当前句续播);默认从段首。
+  const fromIdx = Number.isInteger(from) ? Math.max(base, Math.min(group.at(-1), from)) : base;
+  const start = Number(lines[fromIdx]?.start ?? 0);
   const end = Number(lines[group.at(-1)]?.end ?? 0);
   const playMedia = async (media) => {
     media.preservesPitch = true;
@@ -1165,10 +1253,10 @@ async function playSegment() {
       if (idx >= 0) highlight(idx);
       if (end && media.currentTime >= end) {
         if (ui.loop) media.currentTime = start;
-        else media.pause();
+        else { media.pause(); updateKaraoke(); }
       }
     };
-    highlight(base);
+    highlight(fromIdx);
     await media.play();
   };
   if (piece.mediaKey) {
@@ -1177,8 +1265,9 @@ async function playSegment() {
     return playMedia(media);
   }
   const media = document.getElementById("media");
-  if (media?.src && lines[base]?.start != null) return playMedia(media);
-  await speakSequence(segLines.map((line) => line.text), piece.lang, ui.rate, (local) => highlight(base + local));
+  if (media?.src && lines[fromIdx]?.start != null) return playMedia(media);
+  const offset = Math.max(0, group.indexOf(fromIdx));
+  await speakSequence(segLines.slice(offset).map((line) => line.text), piece.lang, ui.rate, (local) => highlight(fromIdx + local));
 }
 
 async function copyText(text, okMsg) {
@@ -1362,7 +1451,8 @@ function cycleRate(el) {
 }
 
 function scrollToCurrentLine() {
-  const row = document.getElementById(`line-${ui.index ?? 0}`);
+  // 盲听没有行,滑回播放器那一块。
+  const row = document.getElementById(`line-${ui.index ?? 0}`) || document.querySelector(".player");
   if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
   else toast("还没有播到哪句，先点一句播起来。");
 }
@@ -1372,7 +1462,8 @@ function scrollToCurrentLine() {
 export function updateBackFab() {
   const fab = document.querySelector(".listen-back-fab");
   if (!fab) return;
-  const row = document.getElementById(`line-${ui.index ?? 0}`);
+  // 盲听没有行,退到播放器那一块(进度行在里面)。
+  const row = document.getElementById(`line-${ui.index ?? 0}`) || document.querySelector(".player");
   if (!row) { fab.classList.add("fab-hidden"); return; }
   const r = row.getBoundingClientRect();
   fab.classList.toggle("fab-hidden", r.top >= 0 && r.bottom <= window.innerHeight);
@@ -1550,7 +1641,7 @@ async function toggleRecording(el) {
 
 function playRecording(el) {
   const url = ui.recordings[`${el.dataset.id}:${el.dataset.line}`];
-  if (!url) return toast("这句还没有录音。");
+  if (!url) return toast("这句还没录音，先点 🎙 录下来。");
   const audio = new Audio(url);
   audio.play().catch(() => toast("录音放不出来，再录一次试试。"));
 }
