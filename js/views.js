@@ -111,7 +111,7 @@ function todayTaskCard(place = "home") {
   const sub = remaining > 0
     ? `还剩 ${remaining} 个新词${unmastered > 0 ? ` · 还有 ${unmastered} 个词没掌握` : ""}`
     : unmastered > 0 ? `今天的新词都背完了，还有 ${unmastered} 个词没掌握` : "今天的新词都背完了，小源给你点赞 ✦";
-  return `<section class="card task-card"><div><h3>📖 今天的单词任务 ${streak ? `<span class="pill">🔥 已连续 ${streak} 天</span>` : ""}</h3><p class="sub">${sub}</p></div><div class="bar">${firstOpen ? `<a class="primary" href="#/learn/${esc(firstOpen.bookId)}">开始今天的学习 →</a>` : ""}<a class="secondary" href="#/review">去复习</a>${place === "hub" ? `<a class="ghost" href="#/words/books">去词书 →</a>` : `<a class="ghost" href="#/words">我的单词</a>`}</div></section>`;
+  return `<section class="card task-card"><div><h3>📖 今天的单词任务 ${streak ? `<span class="pill">🔥 已连续 ${streak} 天</span>` : ""}</h3><p class="sub">${sub}</p></div><div class="bar">${firstOpen ? `<a class="primary" href="#/learn/${esc(firstOpen.bookId)}">开始今天的学习 →</a>` : ""}<a class="secondary" href="#/review">去复习</a>${place === "hub" ? "" : `<a class="ghost" href="#/words">我的单词</a>`}</div></section>`;
 }
 
 function koreanToday() {
