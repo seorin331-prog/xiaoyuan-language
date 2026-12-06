@@ -2,7 +2,15 @@ import { dayKey } from "./util.js";
 import { scheduleWord } from "./progress.js";
 import { VOICES } from "./voices.js";
 
-const KEY = "xy.v2";
+export const STORAGE_KEY = "xy.v2";
+// Last-modified timestamp of the local record (ms since epoch). Written on
+// every save() so cloud sync can compare local vs cloud freshness.
+export const MTIME_KEY = "xy.v2.mtime";
+// One-slot backup of the local record, written just before cloud data
+// overwrites local data, so a bad pull can be recovered from a file export.
+export const BACKUP_KEY = "xy.v2.cloud-backup";
+
+const KEY = STORAGE_KEY;
 
 function blank() {
   return {
@@ -95,7 +103,9 @@ function normalize(raw) {
   next.practiceRecords = raw.practiceRecords || [];
   next.shadowingRecords = raw.shadowingRecords || [];
   next.checkins = raw.checkins || [];
-  next.imports = raw.imports || [];
+  // Only successfully fetched files are kept: failed or not-connected
+  // imports (e.g. a link that could not be fetched) are dropped.
+  next.imports = (raw.imports || []).filter((item) => item.status !== "not_connected" && item.status !== "failed");
   next.collections = raw.collections || [];
   next.subscriptions = raw.subscriptions || [];
   next.playlists = raw.playlists?.length ? raw.playlists : base.playlists;
@@ -163,12 +173,61 @@ function ensureDevice(next, box) {
   next.user.currentDeviceId = id;
 }
 
+// The exact payload save() writes: a deep copy of the state with
+// non-serializable upload references stripped. Cloud sync sends this same
+// shape, so local and cloud records stay interchangeable.
+export function snapshotState(source = state) {
+  const copy = JSON.parse(JSON.stringify(source));
+  for (const item of copy.imports || []) delete item.blobUrl;
+  return copy;
+}
+
+// Listeners run after every successful local save. Cloud sync registers one
+// here (debounced push); a listener throwing must never break local saving.
+const saveListeners = new Set();
+export function onSave(fn) {
+  saveListeners.add(fn);
+  return () => saveListeners.delete(fn);
+}
+
 export function save() {
   const box = storage();
   if (!box) return;
-  const copy = JSON.parse(JSON.stringify(state));
-  for (const item of copy.imports || []) delete item.blobUrl;
-  box.setItem(KEY, JSON.stringify(copy));
+  box.setItem(KEY, JSON.stringify(snapshotState()));
+  try {
+    box.setItem(MTIME_KEY, String(Date.now()));
+  } catch {
+    /* a full or blocked store must not break saving the record itself */
+  }
+  for (const fn of [...saveListeners]) {
+    try {
+      fn();
+    } catch {
+      /* see onSave */
+    }
+  }
+}
+
+// ms timestamp of the last local save, or 0 when the record predates the
+// timestamp key (older installs) or nothing was ever saved.
+export function localUpdatedAt() {
+  const box = storage();
+  if (!box) return 0;
+  const raw = Number(box.getItem(MTIME_KEY) || 0);
+  return Number.isFinite(raw) ? raw : 0;
+}
+
+// Stash the current local record under BACKUP_KEY before cloud data replaces
+// it. Returns false when there is nothing to stash or storage is unavailable.
+export function stashBackup() {
+  const box = storage();
+  if (!box) return false;
+  try {
+    box.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), raw: box.getItem(KEY) || "" }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function currentDevice() {
