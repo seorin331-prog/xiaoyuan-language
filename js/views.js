@@ -147,7 +147,7 @@ function study() {
   const ko = lang() === "ko";
   const doneDays = catalog.diary.filter((item) => dayDone(state, item.day)).length;
   const items = ko
-    ? [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", state.hangul.passed ? "小测已通过" : "小测可以稍后"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
+    ? [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["owl", "猫头鹰解词屋", "#/owl", "敬语、语气、适用对象", "点一句就拆"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
     : [["plan", "背词计划", "#/study", "选词书、定每天新词量，翻卡片背词", "按艾宾浩斯复习"], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "预习、盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
 }
@@ -245,27 +245,17 @@ function storyPage() {
 
 function hangul() {
   const tab = ui.hangulTab;
-  const passed = state.hangul.passed;
-  return page("한국어", "40音", `<div class="page-hero">${scene("hangul")}<div><p>21 个元音、19 个辅音，加上收音的七个代表音。拼写小测用来熟悉这些字母。日记第 1 天可以从首页地图直接开始，不必先通过小测。</p><p class="pill">${passed ? `已通过 · 最好成绩 ${Math.round(state.hangul.best * 100)}%` : "还没通过 · 不影响开始第 1 天"}</p></div></div>
+  return page("한국어", "40音", `<div class="page-hero">${scene("hangul")}<div><p>21 个元音、19 个辅音，加上收音的七个代表音。点一个字母就能听发音。</p></div></div>
     <div class="tabs">${[["read", "认读"], ["listen", "听辨"]].map(([id, label]) => `<button type="button" class="${tab === id ? "primary" : "secondary"}" data-act="hangul-tab" data-tab="${id}">${label}</button>`).join("")}</div>
     ${tab === "read" ? gridLetters("read") : ""}
     ${tab === "listen" ? `<div class="cards">${[...catalog.vowels, ...catalog.consonants].map((item) => `<article class="card"><button type="button" data-act="say" data-text="${esc(item.syl)}" data-lang="ko">播放 ${esc(item.syl)}</button><b>${esc(item.g)}</b></article>`).join("")}</div>` : ""}
     <section class="block"><h2>收音的七个代表音</h2><div class="cards">${catalog.batchim.map((item) => `<article class="card"><b>${esc(item.sound)}</b><p>${esc(item.note)}</p><small>${item.examples.map(esc).join(" · ")}</small></article>`).join("")}</div></section>
-    <section class="block"><h2>拼写小测</h2>${quizHtml()}</section>`);
+`);
 }
 
 function gridLetters(mode) {
   const items = [...catalog.vowels, ...catalog.consonants];
   return `<div class="sound-grid">${items.map((item) => `<article class="sound"><button type="button" data-act="say" data-text="${esc(item.syl || item.g)}" data-lang="ko"><b>${esc(item.g)}</b></button><small>${esc(item.rom)}</small><small>${esc(item.name || item.syl)}</small></article>`).join("")}</div>`;
-}
-
-function quizHtml() {
-  if (ui.quiz.done) {
-    const ok = ui.quiz.rate >= catalog.passRate;
-    return `<p>${ok ? "小测通过了。日记第 1 天本来就可以从首页地图开始。" : "还差一点。再听一轮字母，然后重测。"} 这次 ${ui.quiz.correct} / ${catalog.spellingQuiz.length}。</p>${ok ? `<a class="primary" href="#/diary/1/0">进入第 1 天</a>` : `<button type="button" data-act="quiz-reset">再测一次</button>`}`;
-  }
-  const question = catalog.spellingQuiz[ui.quiz.i];
-  return `<p>第 ${ui.quiz.i + 1} / ${catalog.spellingQuiz.length} 题</p><p>${esc(question.prompt)}</p><button type="button" class="secondary" data-act="say" data-text="${esc(question.say)}" data-lang="ko">听这个音</button><div class="choices">${question.choices.map((choice) => `<button type="button" data-act="quiz" data-choice="${esc(choice)}">${esc(choice)}</button>`).join("")}</div>`;
 }
 
 function diary(dayRaw, stepRaw) {
@@ -274,7 +264,7 @@ function diary(dayRaw, stepRaw) {
   const title = catalog.dayTitles[dayNo];
   if (!title) return page("日记", "没有这一天", `<a href="#/diary">回地图</a>`);
   if (!dayUnlocked(state, dayNo)) {
-    return page(`第 ${dayNo} 天`, title, `<p>完成第 ${dayNo - 1} 天的六步后，这一天才可以开始。40 音小测不是进入第 1 天的门槛。</p><a class="primary" href="#/diary/${dayNo - 1}/0">回到第 ${dayNo - 1} 天</a>`);
+    return page(`第 ${dayNo} 天`, title, `<p>完成第 ${dayNo - 1} 天的六步后，这一天才可以开始。</p><a class="primary" href="#/diary/${dayNo - 1}/0">回到第 ${dayNo - 1} 天</a>`);
   }
   const day = catalog.diary[dayNo - 1];
   const step = Math.max(0, Math.min(5, Number(stepRaw || 0)));
