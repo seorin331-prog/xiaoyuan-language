@@ -974,7 +974,7 @@ const ARTICLE_SOURCES = [
 function articles() {
   const preview = ui.articlePreview;
   return page(lang() === "ko" ? "한국어" : "ENGLISH", "文章库", `<div class="page-hero">${scene("library")}<p>先去原网站挑一篇你喜欢的文章，再把链接粘回来，小源帮你抓正文、翻中文，变成逐句精听。正文来自原网站，仅供自己学习。</p></div>
-    <div class="modules">${ARTICLE_SOURCES.map((source) => `<a class="card module" href="${source.url}" target="_blank" rel="noopener"><b>${esc(source.name)}</b><p>${esc(source.desc)}</p><small>${esc(source.note)}</small><span>打开网站自己挑 →</span></a>`).join("")}</div>
+    <div class="modules">${ARTICLE_SOURCES.map((source) => `<a class="card module" href="${source.url}" target="_blank" rel="noopener"><b>${esc(source.name)}</b><p>${esc(source.desc)}</p><small>${esc(source.note)}</small><span class="secondary">打开网站自己挑 →</span></a>`).join("")}</div>
     <section class="card import-card"><h3>🔗 粘贴文章链接抓正文</h3>
     <p class="sub">支持 VOA Learning English、BBC Learning English、TED 和维基百科（英文、韩文）的文章链接。</p>
     <label class="field-label" for="article-url">文章链接</label>
@@ -1003,7 +1003,7 @@ function importer() {
   const ko = lang() === "ko";
   const chips = ["YouTube", "Apple Podcasts", "RSS", "Bilibili", "抖音", "小红书"].map((name) => `<span class="platform-chip">${esc(name)}<em>${name === "YouTube" ? "有字幕可转写" : "尚未连接"}</em></span>`).join("");
   return page(ko ? "韩语转写" : "英语转写", "导入", `<div class="import-hero"><span class="import-face">${xiaoyuan("happy")}</span><div><p class="import-tagline">把你喜欢的内容拿来学，听起来才不累 ⛵</p><p class="sub">最重要的不是替你挑教材，而是让你把本来就关心的内容拿来学。内容有吸引力，才更容易反复听、反复练。</p><p class="import-flow"><span>导入之后</span><b>转录完成</b><i>→</i><b>看字幕和翻译</b><i>→</i><b>按句重听</b><i>→</i><b>拆成小段练习</b></p></div></div>
-    <p class="sub">想直接挑文章？去<a href="#/articles">文章库</a>：VOA、BBC、TED、维基百科，打开网站自己挑，粘链接就抓正文。</p>
+    <p class="sub">想直接挑文章？<a class="secondary" href="#/articles">去文章库</a>：VOA、BBC、TED、维基百科，打开网站自己挑，粘链接就抓正文。</p>
     <form id="import-form">
       <div class="import-grid">
         <section class="card import-card">
