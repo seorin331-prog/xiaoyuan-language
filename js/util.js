@@ -270,18 +270,6 @@ export function detectSpeech(text) {
   return { level: "반말或未完句", to: "很亲近的人", note: "这样对店员或长辈会显得太随意。对朋友可以，对初次见面的人要换回去。" };
 }
 
-export function localExplain(line, lang) {
-  // No curated chunks? Show none — never fabricate 3-word slices labelled "一个意群".
-  const chunks = line.chunks || [];
-  return {
-    translation: line.zh || "这句还没有译注。",
-    structure: line.structure || (lang === "ko" ? "先听主语和句尾，句尾决定语气。" : "先找谁做了什么，再看补充的细节。"),
-    chunks,
-    expression: line.expression || "把这一句放回上下句里听，它是在请求、确认，还是在回应。",
-    speech: lang === "ko" ? (line.speech || detectSpeech(line.text)) : null,
-  };
-}
-
 // Story-generator highlighting: Korean verbs/adjectives match by stem +
 // conjugated ending, because the AI writes natural forms (있어요, 줘요, 해요)
 // instead of dictionary forms (있다, 주다, 하다). Matching works in jamo
