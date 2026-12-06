@@ -58,6 +58,7 @@ function blank() {
     tasks: [],
     cafeDone: {},
     edits: {},
+    grammarGuides: {},
   };
 }
 
@@ -122,6 +123,7 @@ function normalize(raw) {
   next.tasks = raw.tasks || [];
   next.cafeDone = raw.cafeDone || {};
   next.edits = raw.edits || {};
+  next.grammarGuides = raw.grammarGuides || {};
   next.devices = raw.devices || [];
   if (next.activeLang !== "en" && next.activeLang !== "ko") next.activeLang = "ko";
   if (!["zh", "en", "ko"].includes(next.settings.uiLang)) next.settings.uiLang = "zh";
@@ -256,7 +258,7 @@ export function removeDevice(id) {
 }
 
 export function diaryProgress(day) {
-  if (!state.diaryDays[day]) state.diaryDays[day] = { steps: [], missed: [], revealed: false, drilled: false };
+  if (!state.diaryDays[day]) state.diaryDays[day] = { steps: [], missed: [], revealed: false };
   return state.diaryDays[day];
 }
 
