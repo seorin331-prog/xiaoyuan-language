@@ -1,10 +1,10 @@
-import { askAI, fetchEnglishDictionary, grammarExplanationPrompt, parseGrammarExplanation, parseWordExplanation, wordExplanationPrompt } from "./api.js";
+import { askAI, fetchEnglishDictionary, grammarExplanationPrompt, grammarGuidePrompt, parseGrammarExplanation, parseGrammarGuide, parseWordExplanation, renderGrammarGuide, wordExplanationPrompt } from "./api.js";
 import { xiaoyuan } from "./art.js";
 import { popSticker } from "./delight.js";
 import { speak } from "./audio.js";
 import { englishGloss, lessonLines, relatedPhrases } from "./en-gloss.js";
 import { lookup, phrasesIn } from "./lexicon.js";
-import { addWord, hasWord, state } from "./store.js";
+import { addWord, hasWord, save, state } from "./store.js";
 import { detectSpeech, esc, toast } from "./util.js";
 
 export function closeSheet() {
@@ -219,8 +219,8 @@ export function renderGrammarExplain(parsed, raw) {
   return `${parsed.when ? `<h3>什么时候用</h3><p>${esc(parsed.when)}</p>` : ""}${parsed.attach ? `<h3>接续变化</h3><p>${esc(parsed.attach)}</p>` : ""}${parsed.similar ? `<h3>容易混的语法</h3><p>${esc(parsed.similar)}</p>` : ""}${exampleLines.length ? `<h3>新例句</h3><ul>${exampleLines.join("")}</ul>` : ""}${quiz}`;
 }
 
-export async function fillGrammarExplain(id) {
-  const slot = document.getElementById("grammar-ai-out");
+export async function fillGrammarExplain(id, button) {
+  const slot = button?.closest?.("article")?.querySelector(".grammar-ai-out") || document.getElementById("grammar-ai-out");
   if (!slot) return;
   slot.textContent = "小源正在想怎么讲…";
   try {
@@ -231,6 +231,57 @@ export async function fillGrammarExplain(id) {
     slot.innerHTML = renderGrammarExplain(parseGrammarExplanation(answer), answer);
   } catch (error) {
     slot.innerHTML = `<span class="warn">${esc(error.message)}</span>`;
+  }
+}
+
+// Usage cheat-sheets are generated once per grammar id and cached in
+// persisted state. Cards render a loading placeholder when uncached; this
+// fills every visible placeholder after a render. Failures fall back to the
+// card's own attach text and are not cached, so they retry on next render.
+const guideInFlight = new Set();
+
+export function cachedGuide(id) {
+  return state.grammarGuides?.[id] || null;
+}
+
+function fillGuideSlots(id, html) {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll("[data-guide-for]").forEach((slot) => {
+    if (slot.dataset.guideFor === id) slot.innerHTML = html;
+  });
+}
+
+export async function ensureGrammarGuides() {
+  if (typeof document === "undefined") return;
+  const slots = [...document.querySelectorAll("[data-guide-for]")];
+  const ids = [...new Set(slots.map((slot) => slot.dataset.guideFor).filter(Boolean))];
+  for (const id of ids) {
+    if (cachedGuide(id) || guideInFlight.has(id)) continue;
+    const slot = slots.find((item) => item.dataset.guideFor === id);
+    let entry = null;
+    try {
+      entry = JSON.parse(slot?.dataset.guideEntry || "");
+    } catch {
+      entry = null;
+    }
+    if (!entry?.title) continue;
+    guideInFlight.add(id);
+    try {
+      const answer = await askAI(grammarGuidePrompt(entry), 420);
+      const parsed = parseGrammarGuide(answer);
+      if (!parsed) throw new Error("小源这次没讲清楚。");
+      if (!state.grammarGuides) state.grammarGuides = {};
+      state.grammarGuides[id] = parsed;
+      save();
+      fillGuideSlots(id, renderGrammarGuide(parsed));
+    } catch (error) {
+      fillGuideSlots(
+        id,
+        `<p>${esc(entry.attach || "先看上面的说明。")}</p><p class="muted">小源这次没讲出来，下次打开再试试。</p>`,
+      );
+    } finally {
+      guideInFlight.delete(id);
+    }
   }
 }
 
