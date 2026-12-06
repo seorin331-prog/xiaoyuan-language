@@ -29,10 +29,11 @@ test("shadowing step renders one card at a time like the p3 screenshot", () => {
     assert.match(html, /shadow-card-now/);
     assert.match(html, /已听 0 次/);
     assert.match(html, /shadow-text/);
-    // 控制行:循环/播放/录音/倍速/字幕(听录音要录过才出现)。
+    // 控制行:循环/播放/录音/听录音/倍速/字幕(没录过音,听录音也在,点它会提示先录音)。
     assert.match(html, /data-act="loop"/);
     assert.match(html, /data-act="shadow-start"/);
     assert.match(html, /data-act="record-toggle"/);
+    assert.match(html, /data-act="record-play"/);
     assert.match(html, /data-act="listen-rate"/);
     assert.match(html, /data-act="listen-sub"/);
     // 下面是这段其余的句子,点哪句练哪句;底下是统计。
