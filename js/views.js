@@ -930,37 +930,27 @@ function practiceShadow(piece, seg, segLines, base, langName, prog) {
   <p class="muted shadow-tip">✦ ${langName === "ko" ? "注意连音、收音，以及敬语还是半语。" : "注意连读、弱读和重音。落后大约半拍再开口。"}</p>`;
 }
 
-// ---- 复述 ----
+// 复述只有语音一种:点圆圈说,小源听完接话。下面是这次对话的记录。
+const RETELL_MIC_SVG = `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><g fill="#fff"><rect x="24" y="8" width="16" height="30" rx="8"/><path d="M18 30a14 14 0 0 0 28 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="30" y="44" width="4" height="8" rx="2"/><rect x="22" y="52" width="20" height="4" rx="2"/></g><circle cx="28.5" cy="21" r="2.2" fill="#f2a0b5"/><circle cx="35.5" cy="21" r="2.2" fill="#f2a0b5"/><path d="M28.5 26.5q3.5 3 7 0" fill="none" stroke="#f2a0b5" stroke-width="2" stroke-linecap="round"/></svg>`;
+
 function listenRetell(piece, lines, segments, prog) {
   const langName = piece.lang === "ko" ? "ko" : "en";
   const seg = ui.listenSeg || 0;
   const saved = state.listenRetell?.[piece.id];
   if (ui.retell.piece !== piece.id) {
     ui.retell = {
-      mode: saved?.mode || "voice",
       messages: saved?.messages?.length ? saved.messages : [{ role: "ai", text: RETELL_OPENER }],
-      busy: false, listening: false, menuOpen: false, piece: piece.id,
+      busy: false, listening: false, transcribing: false, recording: null, recordTimer: null, menuOpen: false, piece: piece.id,
     };
   }
   const rt = ui.retell;
-  const support = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   const chatList = `<div class="chat-list">${rt.messages.map((m) => `<p class="${m.role === "user" ? "chat-user" : "chat-ai"}">${linkify(m.text, langName, { sentence: m.text })}</p>`).join("")}</div>`;
   return `<section class="retell">
     <p class="muted">正在复述第 ${seg + 1} 段 · <a href="#/listen/${esc(piece.id)}/practice?seg=${seg}&step=0">换一段</a></p>
-    <div class="mode-picker" role="tablist" aria-label="复述方式">
-      <button type="button" role="tab" aria-selected="${rt.mode === "voice"}" class="${rt.mode === "voice" ? "primary" : "secondary"}" data-act="retell-mode" data-mode="voice" data-id="${esc(piece.id)}">🎙 语音对话</button>
-      <button type="button" role="tab" aria-selected="${rt.mode === "chat"}" class="${rt.mode === "chat" ? "primary" : "secondary"}" data-act="retell-mode" data-mode="chat" data-id="${esc(piece.id)}">💬 聊天模式</button>
-    </div>
-    ${rt.mode === "voice" ? `
     <div class="retell-orb-wrap">
-      <button type="button" class="retell-orb${rt.listening ? " listening" : ""}" data-act="retell-talk" data-id="${esc(piece.id)}" ${rt.busy ? "disabled" : ""} aria-label="点一下开始说">${rt.listening ? "正在听…" : rt.busy ? "小源正在想…" : "🎙"}</button>
-      <p class="retell-prompt">${rt.listening ? "我在听，说完停一下，我就接话。" : "点一下圆圈开始说，说完停一下，小源就接话。"}</p>
-      ${support ? "" : `<p class="muted">这个浏览器没有语音识别，已帮你切到聊天模式，在下面打字说也一样。</p>`}
-    </div>${chatList}` : `
-    <div class="retell-chat">
-      ${chatList}
-      <div class="bar retell-input-row"><input id="retell-input" placeholder="用自己的话说说这段讲了什么…" ${rt.busy ? "disabled" : ""}><button type="button" class="primary" data-act="retell-send" data-id="${esc(piece.id)}" ${rt.busy ? "disabled" : ""}>发送</button></div>
-    </div>`}
+      <button type="button" class="retell-orb${rt.listening ? " listening" : ""}" data-act="retell-talk" data-id="${esc(piece.id)}" ${rt.busy || rt.transcribing ? "disabled" : ""} aria-label="点一下开始说">${rt.listening ? "正在听…" : rt.transcribing ? "正在转文字…" : rt.busy ? "小源正在想…" : RETELL_MIC_SVG}</button>
+      <p class="retell-prompt">${rt.listening ? "我在听，说完点一下圆圈停下来，小源就接话。" : "点一下圆圈开始说，说完再点一下停下来，小源就接话。"}</p>
+    </div>${chatList}
     <p class="muted">小源只会顺着这段的内容跟你聊，不会跑题，也不会考你。想不起来就说「不记得了」。</p>
   </section>`;
 }
