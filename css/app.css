@@ -637,6 +637,16 @@ body {
 #sheet textarea[data-act="listen-note"] { width: 100%; resize: vertical; }
 .fav-sentences { display: grid; gap: 8px; }
 .fav-sentence { text-align: left; background: #f7f6f1; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
+/* 我的收藏页 (2026-12-07):一组一卡片,句子的中文是第二行小字,
+   右边的 ★ 按钮点一下就取消收藏,那行随即消失。 */
+.fav-group { margin-bottom: 14px; }
+.fav-group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fav-group-head b { font-size: 14px; }
+.fav-row { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.fav-row .fav-sentence { flex: 1; min-width: 0; }
+.fav-text { display: block; }
+.fav-zh { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.fav-unfav { flex: none; white-space: nowrap; }
 
 @media (min-width: 900px) {
   .transcript-lines { gap: 12px; }
