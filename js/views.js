@@ -337,7 +337,7 @@ function diary(dayRaw, stepRaw) {
   const done = new Set(prog.steps || []);
   const face = ui.cheer?.mood || (dayDone(state, dayNo) ? "celebrate" : "think");
   const feedback = takeCheer();
-  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">第 ${dayNo} 天 · 澄桥</p><h1><span class="title-sticker" aria-hidden="true">⛵</span>${esc(day.title)}</h1><p class="scene-bubble">${esc(day.scene)}</p></div></div>${feedback}${steps(KO_STEPS, step, done, `#/diary/${dayNo}`)}<div class="split"><div class="card">${diaryStep(day, step, prog)}</div><aside class="card"><p>${esc(day.minutes)} 分钟左右</p><p>六步都完成，才能打开下一天。</p></aside></div>`;
+  return `<div class="diary-title">${xiaoyuan(face)}<div><p class="eyebrow">第 ${dayNo} 天 · 澄桥</p><h1><span class="title-sticker" aria-hidden="true">⛵</span>${esc(day.title)}</h1><p class="scene-bubble">${esc(day.scene)}</p></div></div>${feedback}${steps(KO_STEPS, step, done, `#/diary/${dayNo}`)}<div class="split"><div class="card">${diaryStep(day, step, prog)}</div></div>`;
 }
 
 function diaryStep(day, step, prog) {
