@@ -301,10 +301,11 @@ test("stored due dates are dropped on load", () => {
   }
 });
 
-test("diary map: locked day cards show just 🔒, no per-card text", () => {
+test("diary map: locked day cards show just a cute 🔒 badge, no per-card text", () => {
   const html = render(route("#/diary"));
-  assert.match(html, /<small>🔒<\/small>/);
+  assert.match(html, /<small><span class="lock-badge">🔒<\/span><\/small>/);
   assert.doesNotMatch(html, /<small>完成第/);
+  assert.match(html, /<small class="day-progress">0\/6<\/small>/);
 });
 
 test("wordbook detail: a book opens even when its language is not the active one", async () => {
