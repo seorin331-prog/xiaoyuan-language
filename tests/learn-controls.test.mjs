@@ -40,11 +40,28 @@ test("learn page: flipped card shows all five buttons in one row container", asy
   }
 });
 
+test("diary vocab card: the same five buttons in one row on mobile", () => {
+  const before = exportData();
+  try {
+    const html = render(route("#/diary/1/1"));
+    const row = html.match(/<div class="vocab-swipe-controls">([\s\S]*?)<\/div>/);
+    assert.ok(row, "diary vocab controls row renders");
+    assert.equal((row[1].match(/<button/g) || []).length, 5, "five buttons in the row");
+    for (const label of ["← 上一个", "发音", "加入生词本", "还不熟", "下一个 →"]) {
+      assert.match(row[1], new RegExp(label), `button ${label} present`);
+    }
+  } finally {
+    importData(before);
+  }
+});
+
 test("learn controls CSS: one non-wrapping flex row, buttons share the width", () => {
   const css = readFileSync(new URL("../css/app.css", import.meta.url), "utf8");
-  assert.match(css, /\.vocab-swipe-controls\.learn-controls\{flex-wrap:nowrap\}/);
-  assert.match(css, /\.vocab-swipe-controls\.learn-controls button\{flex:1 1 0;min-width:0;white-space:nowrap\}/);
+  // 不只背词页,日记里那张翻卡片也用同一排五个钮,所以规则不绑
+  // learn-controls,所有 .vocab-swipe-controls 都是一行不折行。
+  assert.match(css, /\.vocab-swipe-controls\{flex-wrap:nowrap\}/);
+  assert.match(css, /\.vocab-swipe-controls button\{flex:1 1 0;min-width:0;white-space:nowrap\}/);
   // 手机上再收紧一点(间距和内边距),五个钮才挤得下。
-  assert.match(css, /\.vocab-swipe-controls\.learn-controls\{gap:5px\}/);
-  assert.match(css, /\.vocab-swipe-controls\.learn-controls button\{padding:9px 3px\}/);
+  assert.match(css, /\.vocab-swipe-controls\{gap:5px\}/);
+  assert.match(css, /\.vocab-swipe-controls button\{padding:9px 3px\}/);
 });
