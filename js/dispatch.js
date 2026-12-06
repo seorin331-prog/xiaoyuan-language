@@ -115,6 +115,12 @@ async function run(act, el) {
   if (act === "shadow-submit") return submitShadow(el);
   if (act === "flip") { ui.flipped = true; return render(); }
   if (act === "grade") return grade(el);
+  if (act === "open-book-plan") {
+    if (!wordbookById(el.dataset.id || "")) return;
+    ui.bookPlan = el.dataset.id;
+    return render();
+  }
+  if (act === "close-book-plan") { ui.bookPlan = null; return render(); }
   if (act === "plan-daily") {
     const plan = ensurePlan(state, el.dataset.id, wordbookById(el.dataset.id)?.lang || state.activeLang);
     plan.daily = Number(el.dataset.daily) || 20;
@@ -153,7 +159,7 @@ async function run(act, el) {
   if (act === "missed") return replaySlow(el);
   if (act === "remove-word") {
     removeWord(el.dataset.lang || state.activeLang, el.dataset.word);
-    toast(`已从词库移除「${el.dataset.word}」`);
+    toast(`已从生词本移除「${el.dataset.word}」`);
     closeSheet();
     return render();
   }
@@ -230,7 +236,7 @@ async function run(act, el) {
       prog.missed = Array.from(new Set([...(prog.missed || []), ...ui.shadow.hard]));
     }
     save();
-    toast("读错和漏掉的词已收入词库");
+    toast("读错和漏掉的词已收入生词本");
   }
 }
 
@@ -239,7 +245,7 @@ async function generateStory() {
   const type = document.getElementById("storyType")?.value || "日常故事";
   const level = document.getElementById("storyLevel")?.value || (lang === "ko" ? "TOPIK 1" : "A1 入门");
   const words = (document.getElementById("storyWords")?.value || "").split(/[,，、\s]+/).map((word) => word.trim()).filter(Boolean);
-  if (!words.length) return toast("先输入或从词库带入想练习的词汇");
+  if (!words.length) return toast("先输入或从生词本带入想练习的词汇");
   ui.story = { text: "", words, lang, type, level, status: "正在按所选等级生成原创文章…" };
   render();
   try {
@@ -324,7 +330,7 @@ function saveKnown(el) {
   el.dataset.act = "remove-word";
   el.dataset.lang = lang;
   el.textContent = "已收藏 · 移除";
-  toast("已收入词库");
+  toast("已收入生词本");
   popSticker("已收藏");
 }
 
@@ -334,7 +340,7 @@ function missWord(el) {
   if (!prog.missed.includes(el.dataset.word)) prog.missed.push(el.dataset.word);
   saveKnown(el);
   save();
-  ui.notice = `「${el.dataset.word}」已放入词库，今天会复习。`;
+  ui.notice = `「${el.dataset.word}」已放入生词本，今天会复习。`;
   toast(ui.notice);
   render();
 }
@@ -635,7 +641,7 @@ async function printVocab() {
   const status = document.getElementById("pdf-status");
   const button = document.querySelector("[data-act=print-vocab]");
   if (!list.length) {
-    const message = "词库还是空的。先在课文里点一个词，再导出。";
+    const message = "生词本还是空的。先在课文里点一个词，再导出。";
     if (status) status.textContent = message;
     toast(message);
     return;
@@ -709,7 +715,7 @@ async function endChat(id) {
   render();
   try {
     const transcript = ui.chat.map((item) => item.text).join("\n");
-    const answer = await askAI(`根据这段韩语练习给简体中文批改。先给一句更自然的说法，再指出一个问题，最后用“词：韩语|中文”列出最多 3 个可收入词库的词。场景：${scene?.title}。\n${transcript}`, 700);
+    const answer = await askAI(`根据这段韩语练习给简体中文批改。先给一句更自然的说法，再指出一个问题，最后用“词：韩语|中文”列出最多 3 个可收入生词本的词。场景：${scene?.title}。\n${transcript}`, 700);
     const words = [...answer.matchAll(/词[:：]\s*([^|\n]+)\|([^\n]+)/g)].map((match) => ({ word: match[1].trim(), meaning: match[2].trim() }));
     ui.chat.push({ role: "bot", text: answer, words });
     state.cafeDone[id] = true;
