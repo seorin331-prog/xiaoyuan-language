@@ -242,8 +242,7 @@ function wordListHtml(list) {
 function wordsListTab(bar) {
   const list = words();
   return page(lang() === "ko" ? "韩语" : "英语", "我的单词", `${bar}<div class="page-hero">${scene("vocab")}<p>把课文里想记住的词收在这里，随时都可以复习。</p></div><div class="bar vocab-bar"><input id="word-search" class="pill-input" placeholder="🔍 搜索生词…" data-act="filter-words"><button type="button" class="secondary" data-act="print-vocab">导出 PDF</button><span id="pdf-status" class="sub"></span><a class="secondary" href="#/review">去复习</a></div>
-  <div class="chips" role="group" aria-label="按熟悉程度筛选">${[["all", "全部"], ["新词", "新词"], ["眼熟", "眼熟"], ["掌握", "掌握"], ["wrong", "常错的"]].map(([value, label]) => `<button type="button" class="chip${(ui.wordFilter || "all") === value ? " on" : ""}" data-act="word-filter" data-filter="${value}">${label}</button>`).join("")}</div>
-  <div class="cards" id="word-list">${wordListHtml(list)}</div><h2>句子</h2>${sentencesHtml()}`);
+  <div class="cards" id="word-list">${wordListHtml(list)}</div>`);
 }
 
 function wordsBooksTab(bar) {
@@ -422,7 +421,7 @@ function wordbookCard(word, langName) {
 
 function wordbookDetail(id) {
   const book = wordbookById(id);
-  if (!book || book.lang !== lang()) return page("单词本", "没有这本词书", `<a href="#/wordbook">回单词本</a>`);
+  if (!book) return page("单词本", "没有这本词书", `<a href="#/wordbook">回单词本</a>`);
   const words = getWordbookWords(id);
   if (!words) {
     if (wordbookLoadFailed(id)) {
@@ -438,12 +437,6 @@ function wordbookDetail(id) {
   const plan = state.plans?.[id];
   const progress = planProgress(state, id, book.count);
   return page(book.lang === "ko" ? "한국어" : "ENGLISH", book.title, `<p class="page-desc">${esc(book.desc)}</p><p class="sub">来源：${esc(book.source)}</p><div class="bar"><a class="primary" href="#/learn/${esc(id)}">${plan ? "继续今天的学习 →" : "开始背这本 →"}</a>${progress.learned ? `<span class="pill">已学 ${progress.learned} · 已掌握 ${progress.mastered} / 共 ${book.count} 词</span>` : ""}<a class="ghost" href="#/words/books">我的单词</a></div><div class="bar vocab-bar"><input id="word-search" class="pill-input" placeholder="🔍 搜单词或中文意思…" data-act="filter-words"></div><div class="cards" id="word-list">${words.map((word) => wordbookCard(word, book.lang)).join("")}</div>`);
-}
-
-function sentencesHtml() {
-  const list = state.sentences.filter((item) => item.lang === lang());
-  if (!list.length) return emptyState("story", "还没有收藏的句子。听完一句，觉得好用再留下。");
-  return list.map((item) => `<article class="card"><p>${esc(item.text)}</p><p class="muted">${esc(item.zh || "")}</p><small>${esc(item.source || "")}</small></article>`).join("");
 }
 
 // 复习 is user-chosen, never scheduled: pick a scope and a count, then
