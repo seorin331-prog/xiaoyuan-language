@@ -6,7 +6,8 @@ import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
 import { dayKey, esc } from "./util.js";
 import { ui } from "./session.js";
-import { ensureListenFlow } from "./listen-flow.js";
+import { clearTranslationFailures, ensureListenFlow, ensureTranslations, translationStatus } from "./listen-flow.js";
+import { pieceById } from "../content/index.js";
 import { render } from "./views.js";
 import { streakFrom, weekCount } from "./progress.js";
 
@@ -128,11 +129,35 @@ function bindMapSlider() {
   });
 }
 
+// 翻译补失败了:这一页还开着的话,20 秒后自动再补一次(只补一次),省得
+// 用户一直等不到中文。跳走就作废;到时间时还没失败(正在补或已补好)就
+// 不动。
+let translationRetryHash = "";
+function scheduleTranslationRetry() {
+  const hash = location.hash || "";
+  const parts = hash.replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  if (parts[0] !== "listen" || !parts[1]) return;
+  const piece = pieceById(parts[1]) || state.imports.find((item) => item.id === parts[1]);
+  if (!piece) return;
+  const lines = state.edits[piece.id] || piece.lines || [];
+  if (!translationStatus(piece.id, lines).missing || translationRetryHash === hash) return;
+  translationRetryHash = hash;
+  setTimeout(async () => {
+    if ((location.hash || "") !== hash) return;
+    const fresh = state.edits[piece.id] || piece.lines || [];
+    if (!translationStatus(piece.id, fresh).failed) return;
+    const changed = await ensureTranslations(piece.id, fresh, piece.lang || "en");
+    if (changed && (location.hash || "") === hash) draw();
+  }, 20000);
+}
+
 async function hydrate() {
   // Usage cheat-sheets generate in the background once per grammar id.
   ensureGrammarGuides();
   // 听力页:后台补齐这一段的分段和预习词,补好了就重画一次。
   if (await ensureListenFlow()) draw();
+  // 翻译补失败了:这一页还开着的话,20 秒后自动再补一次(只补一次)。
+  scheduleTranslationRetry();
   const media = document.getElementById("media");
   // 转录页的时间行:原音频一就绪就填总时长,播的时候跟着走。
   if (media) {
@@ -217,7 +242,8 @@ document.body.addEventListener("submit", (event) => {
   location.hash = `#/library?q=${encodeURIComponent(String(q))}`;
 });
 
-window.addEventListener("hashchange", draw);
+// 切页时清掉翻译失败标记,下次再打开这段就重补一次(失败不跨页锁死)。
+window.addEventListener("hashchange", () => { clearTranslationFailures(); draw(); });
 draw();
 
 // Cloud login restores its session in the background and syncs once. Sync
