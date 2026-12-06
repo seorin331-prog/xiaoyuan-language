@@ -91,3 +91,17 @@ test("stored subscriptions are dropped on load", () => {
     importData(before);
   }
 });
+
+test("books tab: a book with no plan shows 开始背这本, never 这本背完了", () => {
+  const before = exportData();
+  try {
+    const incoming = JSON.parse(before);
+    incoming.plans = {};
+    importData(JSON.stringify(incoming));
+    const books = render(route("#/words/books"));
+    assert.doesNotMatch(books, /这本背完了/);
+    assert.match(books, /开始背这本/);
+  } finally {
+    importData(before);
+  }
+});
