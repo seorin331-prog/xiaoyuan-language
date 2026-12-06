@@ -13,9 +13,10 @@ const css = readFileSync(new URL("../css/app.css", import.meta.url), "utf8");
 test("diary mobile: .split track may shrink below content min-content", () => {
   // 1fr 的自动最小值是 min-content,会把 453px 的钮行硬撑成卡片宽。
   // minmax(0, 1fr) 让列可以缩到容器宽,卡片不再撑出屏幕。
-  assert.match(css, /@media \(max-width: 900px\) \{ \.split \{ grid-template-columns: minmax\(0, 1fr\); \} \}/);
-  // 桌面端那列本来就是 minmax(0, 1fr),窄屏只改这一处。
-  assert.match(css, /\.split \{ display: grid; grid-template-columns: minmax\(0, 1fr\) 240px;/);
+  // 2026-12-06:侧边卡删了,.split 只剩一列,全宽都是 minmax(0, 1fr),
+  // 原来 ≤900px 才生效的媒体查询也就不需要了(和基础规则一样)。
+  assert.match(css, /\.split \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+  assert.doesNotMatch(css, /grid-template-columns: minmax\(0, 1fr\) 240px/);
 });
 
 test("diary mobile: flip-card buttons fit one row at 390px", () => {
