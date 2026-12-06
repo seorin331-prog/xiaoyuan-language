@@ -39,15 +39,54 @@ export function toast(message) {
 export function linkify(text, lang, extra = {}) {
   const source = String(text ?? "");
   const re = lang === "ko" ? /[가-힣]+/g : /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+  // highlight(跟读卡片里的重点表达):属于这个短语的词加 key 样式,下面画粉线。
+  const hl = String(extra.highlight || "").toLowerCase();
+  // phrases(词组画线):重点短语整段画彩线、可点开解释,最多 3 个。英文不分
+  // 大小写找,韩文照原文找;最长的先占,重叠的让开;句里找不到的跳过。
+  const phrases = (extra.phrases || []).slice(0, 3);
+  const spans = [];
+  if (phrases.length) {
+    const lower = source.toLowerCase();
+    const found = phrases
+      .map((p, i) => {
+        const needle = String(p.text || "").trim();
+        if (!needle) return null;
+        const at = lang === "ko" ? source.indexOf(needle) : lower.indexOf(needle.toLowerCase());
+        return at < 0 ? null : { start: at, end: at + needle.length, phrase: p, order: i };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+    for (const span of found) {
+      if (spans.some((s) => span.start < s.end && s.start < span.end)) continue;
+      spans.push(span);
+    }
+    spans.sort((a, b) => a.start - b.start);
+  }
+  // 一段普通文字里,一个个词还是可点开查词的按钮。
+  const wordsHtml = (part) => {
+    let html = "";
+    let index = 0;
+    for (const match of part.matchAll(re)) {
+      html += esc(part.slice(index, match.index));
+      const word = match[0];
+      const lower = word.toLowerCase();
+      const key = hl && (hl.includes(lower) || lower.includes(hl)) ? " key" : "";
+      html += `<button type="button" class="word${key}" data-act="word" data-word="${esc(word)}" data-lang="${lang}" data-sentence="${esc(extra.sentence || source)}" data-zh="${esc(extra.zh || "")}">${esc(word)}</button>`;
+      index = match.index + word.length;
+    }
+    html += esc(part.slice(index));
+    return html;
+  };
+  // 按短语切段:短语段画彩线(四色轮着来),其余段还是一个个词可点。
   let html = "";
   let index = 0;
-  for (const match of source.matchAll(re)) {
-    html += esc(source.slice(index, match.index));
-    const word = match[0];
-    html += `<button type="button" class="word" data-act="word" data-word="${esc(word)}" data-lang="${lang}" data-sentence="${esc(extra.sentence || source)}" data-zh="${esc(extra.zh || "")}">${esc(word)}</button>`;
-    index = match.index + word.length;
+  let color = 0;
+  for (const span of spans) {
+    html += wordsHtml(source.slice(index, span.start));
+    html += `<button type="button" class="key-phrase c${color++ % 4}" data-act="phrase" data-phrase="${esc(span.phrase.text)}" data-meaning="${esc(span.phrase.meaning || "")}" data-note="${esc(span.phrase.note || "")}" data-lang="${lang}" data-sentence="${esc(extra.sentence || source)}">${esc(source.slice(span.start, span.end))}</button>`;
+    index = span.end;
   }
-  html += esc(source.slice(index));
+  html += wordsHtml(source.slice(index));
   return html;
 }
 
@@ -181,6 +220,15 @@ export function download(filename, content, type = "text/plain") {
 export function clip(text, max = 2400) {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   return clean.length > max ? clean.slice(0, max) : clean;
+}
+
+// 秒 -> 0:00 / 1:05:18(超过一小时前面带小时)。
+export function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
 }
 
 export function detectSpeech(text) {
