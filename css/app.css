@@ -425,3 +425,6 @@ body {
 .device-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 2px; border-bottom: 1px dashed #e8dcc8; }
 .device-row:last-child { border-bottom: none; }
 .me-devices { opacity: 0.85; }
+
+.words-tabs { margin: 14px 0 4px; }
+.words-tabs a { text-decoration: none; }
