@@ -37,6 +37,9 @@ export const ui = {
   // Cloud login + sync (js/cloud.js): status is "logged-out" | "syncing" |
   // "synced" | "failed" | "offline". lastSyncAt is ms since epoch, 0 = never.
   cloud: { status: "logged-out", email: "", lastSyncAt: 0, message: "" },
+  // 我的页“怎么称呼你”正在打的字:整页重画会重建输入框,草稿先记在这里,
+  // 点保存才写进 state.user.nickname;离开我的页就清掉。
+  nickDraft: null,
   // Grammar library filters: { cat ("全部" or one of the 10 categories),
   // level ("all" | "1-2" | "3-4" | "5-6"), sort ("cat" | "level" | "freq"),
   // q (search text), open (id of the expanded entry, "" = none) }
