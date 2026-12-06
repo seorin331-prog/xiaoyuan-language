@@ -25,7 +25,7 @@ export function bar(done, total) {
   return `<div class="meter"><span style="width:${width}%"></span></div><p class="muted">${done} / ${total}</p>`;
 }
 
-export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false }) {
+export function playerHtml({ id, lines, lang, manuals = [], hideText = false, mediaKey = "", mediaKind = "", showLinks = false, collapseTools = false, base = 0, segPlay = false, detailMode = false, missed = null }) {
   ui.piece = id || "";
   const cap = hideText ? "off" : ui.cap;
   const media = mediaKey ? `<${mediaKind === "video" ? "video" : "audio"} id="media" class="media" controls data-media="${esc(mediaKey)}"></${mediaKind === "video" ? "video" : "audio"}>` : "";
@@ -36,14 +36,15 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
   // collapseTools, so it keeps the full player.
   const blind = hideText && collapseTools;
   const total = (lines || []).length;
-  const at = total ? Math.max(0, Math.min(ui.index, total - 1)) : 0;
+  // base:练习只播一段时,行号是整段里的第几句(0 起),进度也按段里算。
+  const at = total ? Math.max(0, Math.min((ui.index || 0) - base, total - 1)) : 0;
   const tools = `<button type="button" class="secondary" data-act="edit-toggle">${ui.editing ? "完成编辑" : "编辑字幕"}</button>
       <button type="button" class="secondary" data-act="export-srt">导出 SRT</button>
       <button type="button" class="secondary" data-act="export-txt">导出 TXT</button>
       <button type="button" class="secondary" data-act="resegment">AI 重新分句</button>`;
   return `<section class="player" id="player" data-piece="${esc(id)}" data-lang="${lang}">
     <div class="bar player-controls">
-      <button type="button" class="primary" data-act="play-all">播放</button>
+      <button type="button" class="primary" data-act="${segPlay ? "play-seg" : "play-all"}">播放</button>
       <button type="button" class="secondary" data-act="pause">暂停</button>
       ${blind ? "" : `<button type="button" class="secondary" data-act="stop">停止</button>`}
       <label class="player-progress">进度<input id="player-progress" type="range" min="0" max="100" value="0" aria-label="播放进度"></label>
@@ -58,31 +59,34 @@ export function playerHtml({ id, lines, lang, manuals = [], hideText = false, me
       ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
     ${media}
-    ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, index, lang, manuals, cap, showLinks)).join("")}</div>`}
+    ${blind ? `<p class="listen-progress" id="listen-progress">正在听第 ${at + 1} 句，共 ${total} 句</p>` : `<div class="lines">${lines.map((line, index) => lineHtml(id, line, base + index, lang, manuals, cap, showLinks, detailMode, missed)).join("")}</div>`}
     <div class="bar">
       ${collapseTools ? `<button type="button" class="secondary" data-act="player-more">${ui.playerMore ? "收起" : "更多"}</button>${ui.playerMore ? tools : ""}` : tools}
       ${missingZh ? `<button type="button" class="secondary" data-act="fill-zh" data-id="${esc(id)}">补中文翻译</button>` : ""}
     </div>
-    ${ui.editing ? editHtml(id, lines) : ""}
+    ${ui.editing ? editHtml(id, lines, base) : ""}
   </section>`;
 }
 
-function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false) {
+function lineHtml(piece, line, index, lang, manuals, cap, showLinks = false, detailMode = false, missed = null) {
   const links = annotate(line.text || "", lang, manuals);
   rememberLinks(`${piece}:${index}`, links);
-  return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="play-line" title="点一下就读这句">
+  // detailMode(精听):点一句打开详情底页,而不是直接读;没听懂的句标出来。
+  return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="${detailMode ? "sentence-detail" : "play-line"}" title="${detailMode ? "点一下打开这句的详细讲解" : "点一下就读这句"}">
     <div class="who">${esc(line.speaker || "")}</div>
     <p class="src ${cap === "off" ? "hidden" : ""}">${linkify(line.text || "", lang, { sentence: line.text || "", zh: line.zh || "" })}</p>
     <p class="zh ${cap === "bi" ? "" : "hidden"}">${esc(line.zh || "")}</p>
+    ${missed?.has(index) ? `<p class="missed-badge">⚠ 上次盲听没听懂</p>` : ""}
     ${!showLinks || cap === "off" ? "" : `<div class="link-pills">${links.map((link, mark) => `<button type="button" class="link-pill" data-act="link" data-piece="${esc(piece)}" data-line="${index}" data-n="${mark}">${esc(link.kind)}</button>`).join("")}</div>`}
     <div class="bar">
-      ${cap === "off" ? "" : `<button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
+      ${detailMode || cap === "off" ? "" : `<button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button>${lang === "ko" ? `<a class="ghost" href="#/owl?text=${encodeURIComponent(line.text || "")}">解词屋</a>` : ""}`}
     </div>
   </article>`;
 }
 
-function editHtml(id, lines) {
-  return `<div class="edit-list">${lines.map((line, index) => `<label class="edit-row"><span>${index + 1}</span><input data-act="edit-src" data-i="${index}" value="${esc(line.text || "")}"><input data-act="edit-zh" data-i="${index}" value="${esc(line.zh || "")}"><button type="button" data-act="merge" data-i="${index}">与下一句合并</button><button type="button" data-act="split" data-i="${index}">拆句</button></label>`).join("")}</div>`;
+// base:练习只播一段时,编辑的行号也要是整段里的行号,不然合句拆句会改错行。
+export function editHtml(id, lines, base = 0) {
+  return `<div class="edit-list">${lines.map((line, index) => `<label class="edit-row" id="edit-row-${base + index}"><span>${base + index + 1}</span><input data-act="edit-src" data-i="${base + index}" value="${esc(line.text || "")}"><input data-act="edit-zh" data-i="${base + index}" value="${esc(line.zh || "")}"><button type="button" data-act="merge" data-i="${base + index}">与下一句合并</button><button type="button" data-act="split" data-i="${base + index}">拆句</button></label>`).join("")}</div>`;
 }
 
 export function sceneArt(day) {
