@@ -8,7 +8,7 @@
 // writes). Sync decisions live in the pure functions below (isEmptyState,
 // decideSync, validateEmail, validatePassword, translateAuthError,
 // syncStatusText) so they can be unit-tested without network or DOM.
-import { importData, localUpdatedAt, onSave, snapshotState, stashBackup, state } from "./store.js";
+import { importData, localUpdatedAt, onSave, save, snapshotState, stashBackup, state } from "./store.js";
 import { ui } from "./session.js";
 
 // Supabase project xiaoyuan-language. The anon key is public by design: it
@@ -34,13 +34,34 @@ const changeListeners = new Set();
 
 // True when the record holds no learning at all yet — the case where a fresh
 // device should take the cloud copy instead of uploading an empty record.
+// A nickname the user changed also counts as content: without it, a
+// nickname-only record looks "empty" and a login would pull the cloud row
+// (still carrying the default nickname) over the name she just set.
+export const DEFAULT_NICKNAME = "小源的同学";
+
 export function isEmptyState(s) {
   if (!s || typeof s !== "object") return true;
   const hasDiary = s.diaryDays && Object.keys(s.diaryDays).length > 0;
   const hasLessons = s.lessons && Object.keys(s.lessons).length > 0;
   const hasWords = (s.words?.ko?.length || 0) + (s.words?.en?.length || 0) > 0;
   const hasCheckins = (s.checkins?.length || 0) > 0;
-  return !(hasDiary || hasLessons || hasWords || hasCheckins);
+  const nickname = String(s.user?.nickname || "").trim();
+  const hasNickname = nickname !== "" && nickname !== DEFAULT_NICKNAME;
+  return !(hasDiary || hasLessons || hasWords || hasCheckins || hasNickname);
+}
+
+// Nickname rule for a pull: a nickname the user set on this device must not
+// be clobbered by the default one stored in the cloud. When the cloud
+// nickname is also non-default, trust the cloud copy (it was set somewhere
+// deliberately). Pure, so it can be unit-tested.
+export function mergeNickname(localNick, cloudNick) {
+  const local = String(localNick || "").trim();
+  const cloud = String(cloudNick || "").trim();
+  const localSet = local !== "" && local !== DEFAULT_NICKNAME;
+  const cloudSet = cloud !== "" && cloud !== DEFAULT_NICKNAME;
+  if (localSet && !cloudSet) return local;
+  if (cloudSet) return cloud;
+  return local || DEFAULT_NICKNAME;
 }
 
 // Decide what to do with a cloud row. cloudRow is null when the account has
@@ -207,10 +228,19 @@ export async function reconcile() {
     });
     if (decision.action === "pull") {
       stashBackup();
+      // A pull replaces the whole local record, nickname included. Keep a
+      // nickname set on this device when the cloud copy is still the
+      // default — otherwise the name she just set reverts on login.
+      const localNick = state.user?.nickname || "";
       // importData() saves locally, which would schedule a push of the very
       // data we just pulled — skip that one round.
       suppressNextPush = true;
       importData(row.data);
+      const kept = mergeNickname(localNick, state.user?.nickname || "");
+      if (kept !== (state.user?.nickname || "")) {
+        state.user.nickname = kept;
+        save(); // uploads on the next push, so the cloud learns the name too
+      }
       setCloud({ status: "synced", lastSyncAt: Date.now(), message: "" });
     } else if (decision.action === "push") {
       await pushCloudRow(client, currentUser.id);
