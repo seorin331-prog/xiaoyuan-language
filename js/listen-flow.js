@@ -307,8 +307,9 @@ export function parsePhrases(text, lineCount) {
   for (const item of data) {
     const line = Number(item?.line);
     const phrase = String(item?.text || "").trim();
+    // 意思可以空着(没写意思也值得画线,点开会提示去看 AI 讲解);短语本身必须有。
     const meaning = String(item?.meaning || "").trim();
-    if (!Number.isInteger(line) || line < 0 || line >= lineCount || !phrase || !meaning) continue;
+    if (!Number.isInteger(line) || line < 0 || line >= lineCount || !phrase) continue;
     out[line] = out[line] || [];
     if (out[line].length >= 3) continue;
     if (out[line].some((p) => p.text === phrase)) continue;
@@ -323,9 +324,82 @@ export function getPhrases(pieceId, lineIdx) {
   return (state.listenPhrases?.[pieceId]?.[lineIdx] || []).slice(0, 3);
 }
 
-// AI 挑短语失败时的本地兜底:用已经缓存的预习生词(做过预习那步就有),
-// 看它出现在第几句,就把那词当作那句的重点短语;句子讲解里的重点表达
-// 本来就优先读(getPhrases),不用这里再算。没有缓存就空着,下次打开再试 AI。
+// 本地兜底挑短语:AI 没取到、预习词也没做过时,直接从句子本身找。
+// 英文:动词短语/固定搭配(3 词优先,2 词其次);韩文:常见助动词搭配。
+// 每句最多 3 个,最长的先占、重叠的让开;实在找不到就标这句最长的内容词。
+// 意思留空(openPhrase 会提示去看 AI 讲解),只保证每句都有线画。
+const EN_PARTICLES = new Set(["up", "down", "out", "off", "away", "back", "over", "forward", "around", "along", "aside", "through"]);
+const EN_PREPS = new Set(["for", "of", "with", "about", "into", "on", "at", "from", "after", "before", "over", "under"]);
+const EN_PREPS_3 = new Set([...EN_PREPS, "to"]);
+const EN_STOP = new Set(["a", "an", "the", "this", "that", "it", "i", "you", "he", "she", "we", "they", "my", "your", "his", "her", "our", "their", "and", "but", "or", "so", "is", "am", "are", "was", "were", "be", "been", "have", "has", "had", "do", "does", "did", "will", "would", "can", "could", "should", "there", "here", "what", "when", "where", "who", "how", "not", "no", "very", "just", "really", "please", "yes", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]);
+// 韩文常见助动词搭配的词尾(去掉最后一个字,好接上 -요/-어/-아요 这些口语尾巴)。
+const KO_TAILS = ["수 있다", "수 없다", "것 같다", "고 있다", "게 되다", "기로 하다", "해야 한다", "고 싶다", "아 보다", "어 보다", "아 주다", "어 주다", "ㄹ 수 있다", "을 것이다", "를 것이다", "고 나다", "지 않다", "지 말다", "아야 한다", "어야 한다"];
+
+export function localPhrasesForLine(text, lang) {
+  const source = String(text || "");
+  if (!source.trim()) return [];
+  const found = [];
+  const push = (start, end) => {
+    if (end <= start) return;
+    const phrase = source.slice(start, end).replace(/[.,!?。！？…]+$/g, "").trim();
+    if (phrase) found.push({ start, end, text: phrase });
+  };
+  if (lang === "ko") {
+    // 어절(空格断开的词块)带下标,方便按位置取短语。
+    const tokens = [...source.matchAll(/[^\s]+/g)].map((m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
+    for (const tail of KO_TAILS) {
+      const stem = tail.slice(0, -1);
+      let at = source.indexOf(stem);
+      while (at >= 0) {
+        const j = tokens.findIndex((t) => at >= t.start && at < t.end);
+        if (j >= 0) {
+          const from = j >= 1 ? tokens[j - 1].start : tokens[j].start;
+          const to = tokens[Math.min(j + 1, tokens.length - 1)].end;
+          push(from, to);
+        }
+        at = source.indexOf(stem, at + 1);
+      }
+    }
+    if (!found.length) {
+      const longest = tokens
+        .map((t) => t.word.replace(/[.,!?。！？…]+$/g, ""))
+        .reduce((best, word) => (word.length > best.length ? word : best), "");
+      if (longest) found.push({ start: 0, end: 0, text: longest });
+    }
+  } else {
+    const tokens = [...source.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)].map((m) => ({ word: m[0], lower: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }));
+    const content = (t) => t && !EN_STOP.has(t.lower) && !EN_PREPS_3.has(t.lower) && !EN_PARTICLES.has(t.lower);
+    for (let i = 0; i < tokens.length; i++) {
+      const a = tokens[i];
+      const b = tokens[i + 1];
+      const c = tokens[i + 2];
+      // 3 词:(实词 + 实词/小品词 + 介词),如 make room for、look forward to。
+      if (a && b && c && content(a) && (content(b) || EN_PARTICLES.has(b.lower)) && EN_PREPS_3.has(c.lower)) push(a.start, c.end);
+      // 3 词:(实词 + 介词 + 实词),如 cup of tea、lot of time。
+      if (a && b && c && content(a) && EN_PREPS.has(b.lower) && content(c)) push(a.start, c.end);
+      // 2 词:实词 + 小品词,如 wake up;实词 + of/for,如 kind of。
+      if (a && b && content(a) && (EN_PARTICLES.has(b.lower) || b.lower === "of" || b.lower === "for")) push(a.start, b.end);
+    }
+    if (!found.length) {
+      const best = tokens.filter(content).reduce((m, t) => (t.word.length > (m?.word.length || 0) ? t : m), null)
+        || tokens.reduce((m, t) => (t.word.length > (m?.word.length || 0) ? t : m), null);
+      if (best) push(best.start, best.end);
+    }
+  }
+  // 最长的先占,重叠的让开,每句最多 3 个。
+  found.sort((x, y) => (y.end - y.start) - (x.end - x.start) || x.start - y.start);
+  const picked = [];
+  for (const cand of found) {
+    if (picked.length >= 3) break;
+    if (picked.some((p) => cand.start < p.end && p.start < cand.end)) continue;
+    picked.push(cand);
+  }
+  return picked.map((p) => ({ text: p.text, meaning: "" }));
+}
+
+// AI 挑短语失败时的本地兜底:先用已经缓存的预习词(做过预习那步就有,
+// 带真意思);还没有短语的句子,用句子本身的本地模式补一条,保证每句都有线画。
+// 预习词没做过、AI 那次没取到,也不至于整段光秃秃。
 export function fallbackPhrases(pieceId, lines, lang) {
   const out = {};
   for (const [seg, group] of getSegments(pieceId, lines).entries()) {
@@ -347,6 +421,11 @@ export function fallbackPhrases(pieceId, lines, lang) {
       }
     }
   }
+  for (let idx = 0; idx < (lines || []).length; idx++) {
+    if (out[idx]?.length) continue;
+    const local = localPhrasesForLine(lines[idx]?.text || "", lang);
+    if (local.length) out[idx] = local.slice(0, 3);
+  }
   return out;
 }
 
@@ -364,6 +443,22 @@ function samePhrases(a, b) {
   return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
 }
 
+// AI 漏挑的句子,用本地兜底补上,保证每句都有线画。
+export function fillMissingPhrases(pieceId, parsed, lines, lang) {
+  const out = { ...(parsed || {}) };
+  const fallback = fallbackPhrases(pieceId, lines, lang);
+  for (const [key, value] of Object.entries(fallback)) {
+    if (!out[key]?.length) out[key] = value;
+  }
+  return out;
+}
+
+// 词组还没 AI 挑好(没有,或者只有本地兜底):20 秒后自动再试一次 AI。
+export function phrasesNeedRetry(pieceId) {
+  const entry = state.listenPhrases?.[pieceId];
+  return !entry || !!entry.fallback;
+}
+
 const phrasesInFlight = new Set();
 
 export async function ensurePhrases(pieceId, lines, lang) {
@@ -378,10 +473,12 @@ export async function ensurePhrases(pieceId, lines, lang) {
     const answer = await askAI(phrasesPrompt(lang, lines), 1200);
     const parsed = parsePhrases(answer, lines.length);
     if (!parsed) throw new Error("phrases parse failed");
-    state.listenPhrases[pieceId] = { ...parsed, at: Date.now() };
+    state.listenPhrases[pieceId] = { ...fillMissingPhrases(pieceId, parsed, lines, lang), at: Date.now() };
     save();
     return true;
-  } catch {
+  } catch (error) {
+    // AI 这次没取到:控制台留一句原因,好排查;页面上照样用本地兜底画线。
+    if (typeof console !== "undefined") console.warn("[phrases] AI pass failed for", pieceId, error?.message || error);
     const fallback = fallbackPhrases(pieceId, lines, lang);
     if (Object.keys(fallback).length && !samePhrases(existing, fallback)) {
       state.listenPhrases[pieceId] = { ...fallback, fallback: true, at: Date.now() };
