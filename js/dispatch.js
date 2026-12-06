@@ -4,13 +4,13 @@ import { resetGrammarLoad } from "../content/grammar/index.js";
 import { grammarListHtml } from "./views.js";
 import { linksFor } from "./bits.js";
 import { aiPracticePrompt, askAI, askMessages, fetchArticleText, fetchEnglishDictionary, fetchYouTubeTranscript, linkStatus, parseYouTubeId, summarizeTranscriptLanguages, transcribeFile, translateLines } from "./api.js";
-import { loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
+import { isPlaying, loopSpeak, playbackPaused, setRate, speak, speakSequence, stopAudio, togglePause } from "./audio.js";
 import { popSticker } from "./delight.js";
 import { epubText } from "./epub.js";
 import { idbGet, idbPut } from "./idb.js";
 import { streakFrom, weekCount } from "./progress.js";
 import { ui } from "./session.js";
-import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openListenSentence, openSheet, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
+import { closeSheet, fillExplain, fillGrammarExplain, openExplain, openLink, openListenMore, openListenSentence, openPhrase, openSheet, openSubtitleSettings, openWord, playAudioUrl, playSay, saveFromSheet } from "./sheets.js";
 import { denialText, ensureMic, recognizeSpeech, renderScore, runShadow, shadowIntro } from "./shadow.js";
 import { addPractice, addShadow, addWord, checkIn, diaryProgress, exportData, findStoredWord, gradeWord, hasWord, importData, lessonProgress, markStep, removeDevice, removeWord, save, scheduleBare, setPrimary, state } from "./store.js";
 import { reconcile, signInAccount, signOutAccount, signUpAccount, validateEmail, validatePassword } from "./cloud.js";
@@ -18,11 +18,24 @@ import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, 
 import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt } from "./story.js";
-import { dayKey, download, esc, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
+import { dayKey, download, esc, fmtTime, localExplain, parseTranscript, toSrt, toTxt, toast, uid } from "./util.js";
 
 let render = () => {};
 let shadowMode = "lag";
-let fillingZhId = "";
+
+// 字幕“单击显示”时,点一句就把那句的原文/翻译露出来(点的时候还会读那句),
+// 再打开还露着。不显示模式下点也不露,看设置。
+function revealLine(el) {
+  const piece = currentPiece();
+  const index = Number(el.dataset.i ?? el.dataset.line);
+  if (!piece || Number.isNaN(index)) return;
+  ui.revealed ||= new Set();
+  ui.revealed.add(`${piece.id}:${index}`);
+  const row = el.closest(".transcript-line, .line");
+  if (!row) return;
+  if ((state.settings.captions || "show") === "tap") row.querySelectorAll(".line-text.hidden, .src.hidden").forEach((node) => node.classList.remove("hidden"));
+  if ((state.settings.captionsZh || "show") === "tap") row.querySelectorAll(".line-zh.hidden, .zh.hidden").forEach((node) => node.classList.remove("hidden"));
+}
 
 // Import page drag-and-drop: dropping audio/video onto the dropzone fills the
 // hidden file input, so the existing 保存到资料库 flow picks it up unchanged.
@@ -154,7 +167,7 @@ async function run(act, el) {
   if (act === "practice") return answerPractice(el);
   if (act === "practice-type") return answerTyped(el.dataset.word);
   if (act === "play-all") return playAll();
-  if (act === "play-line") return playIndex(Number(el.dataset.i));
+  if (act === "play-line") { revealLine(el); return playIndex(Number(el.dataset.i)); }
   if (act === "missed") return replaySlow(el);
   if (act === "remove-word") {
     removeWord(el.dataset.lang || state.activeLang, el.dataset.word);
@@ -163,36 +176,85 @@ async function run(act, el) {
     return render();
   }
   if (act === "loop") { ui.loop = !ui.loop; return render(); }
-  if (act === "edit-toggle") { ui.editing = !ui.editing; return render(); }
+  if (act === "edit-toggle") {
+    // 听力走专门的编辑页;日记(材料 id 是 day-N)还用旧的内联编辑。
+    const piece = currentPiece();
+    if (piece?.id?.startsWith("day-")) { ui.editing = !ui.editing; return render(); }
+    if (!piece) return;
+    ui.editing = false;
+    location.hash = `#/listen/${piece.id}/edit`;
+    return;
+  }
+  if (act === "edit-add") return addLine(Number(el.dataset.i));
+  if (act === "edit-move") return moveLine(Number(el.dataset.i), Number(el.dataset.dir));
+  if (act === "edit-reset") return resetEdits();
+  if (act === "edit-save") return saveEdits();
   if (act === "player-more") { ui.playerMore = !ui.playerMore; return render(); }
   if (act === "merge") return mergeLine(Number(el.dataset.i));
   if (act === "split") return splitLine(Number(el.dataset.i));
   if (act === "resegment") return resegment();
-  if (act === "fill-zh") return fillMissingZh(el.dataset.id);
-  if (act === "export-srt") return exportLines("srt");
-  if (act === "export-txt") return exportLines("txt");
+  if (act === "export-srt") { closeSheet(); return exportLines("srt"); }
+  if (act === "export-txt") { closeSheet(); return exportLines("txt"); }
   if (act === "practice-done") return practiceDone(el);
   if (act === "play-seg") return playSegment();
   if (act === "copy-line") return copyLine(el);
   if (act === "edit-line") return editLine(el);
   if (act === "fav-line") return toggleFavLine(el);
-  if (act === "resegment-listen") return resegmentListenAction(el);
+  if (act === "resegment-listen") { closeSheet(); return resegmentListenAction(el); }
+  if (act === "listen-download") return downloadPiece();
+  if (act === "listen-more") { const piece = currentPiece(); if (piece) return openListenMore(piece); }
+  if (act === "copy-all") { closeSheet(); return copyAll(); }
   if (act === "listen-progress") return openProgressSheet(el);
   if (act === "listen-jump-seg") return jumpSegment(el);
-  if (act === "listen-play") return playIndex(ui.index ?? 0);
+  if (act === "listen-play") {
+    // 转录页播放条的主按钮:正在播就暂停,没播就播当前句,点下去马上变 ⏸。
+    if (isPlaying()) { stopAudio(); el.textContent = "▶"; return; }
+    el.textContent = "⏸";
+    try { await playIndex(ui.index ?? 0); } finally { if (!isPlaying()) el.textContent = "▶"; }
+  }
   if (act === "listen-prev") return playIndex(Math.max(0, (ui.index ?? 0) - 1));
   if (act === "listen-next-line") { const piece = currentPiece(); const total = (state.edits[piece?.id] || piece?.lines || []).length; return playIndex(Math.min(Math.max(total - 1, 0), (ui.index ?? 0) + 1)); }
   if (act === "listen-rate") return cycleRate(el);
   if (act === "listen-sub") { ui.hideZh = !ui.hideZh; return render(); }
+  if (act === "subtitle-settings") return openSubtitleSettings();
+  if (act === "sub-set") {
+    const key = el.dataset.key;
+    const val = el.dataset.val;
+    if (key === "captions" || key === "captionsZh") state.settings[key] = val;
+    if (key === "explainLang") state.settings.explainLang = val;
+    save();
+    render();
+    openSubtitleSettings();
+    return;
+  }
   if (act === "listen-loop") { ui.loop = !ui.loop; return render(); }
   if (act === "listen-back") return scrollToCurrentLine();
   if (act === "listen-seg-btn") return openProgressSheet(el);
   if (act === "listen-missed") return markMissed(el);
   if (act === "preview-prev") { ui.previewIdx = Math.max(0, ui.previewIdx - 1); return render(); }
   if (act === "preview-next") { ui.previewIdx = ui.previewIdx + 1; return render(); }
-  if (act === "sentence-detail") return openSentenceDetail(el);
+  if (act === "sentence-detail") {
+    revealLine(el);
+    return openSentenceDetail(el);
+  }
+  if (act === "phrase") return openPhrase({ phrase: el.dataset.phrase || "", meaning: el.dataset.meaning || "", note: el.dataset.note || "", lang: el.dataset.lang || "en" });
   if (act === "sentence-ask") return askSentenceQuestion(el);
   if (act === "sentence-ask-custom") return askSentenceCustom(el);
+  if (act === "sentence-ask-focus") {
+    const input = document.getElementById("sentence-ask-input");
+    input?.scrollIntoView({ behavior: "smooth", block: "center" });
+    input?.focus();
+    return;
+  }
+  if (act === "sentence-chunk") {
+    const sheet = ui.sentenceSheet;
+    if (!sheet) return;
+    sheet.chunk = Number(el.dataset.i);
+    const piece = currentPiece();
+    if (piece) openListenSentence(piece, sheet.lineIdx);
+    return;
+  }
+  if (act === "shadow-pick") { ui.shadowLine = Number(el.dataset.i); return render(); }
   if (act === "retell-mode") return switchRetellMode(el);
   if (act === "retell-talk") return retellTalk(el);
   if (act === "retell-send") return retellSendChat(el);
@@ -305,8 +367,8 @@ export function onChange(el) {
     return;
   }
   if (el.id === "player-progress") return seekTo(Number(el.value));
+  if (el.dataset.act === "listen-seek") return listenSeek(el);
   if (el.dataset.act === "rate") { ui.rate = Number(el.value); setRate(ui.rate); return; }
-  if (el.dataset.act === "cap") { ui.cap = el.value; render(); return; }
   if (el.dataset.act === "ui-lang") { state.settings.uiLang = el.value; save(); render(); return; }
   if (el.dataset.act === "voice") { state.settings.voices[el.dataset.lang] = { ...(state.settings.voices[el.dataset.lang] || {}), id: el.value }; save(); return; }
   if (el.dataset.act === "sleep") { state.playlists[0].sleepMin = Number(el.value); save(); return; }
@@ -802,6 +864,32 @@ async function seekTo(percent) {
   await playIndex(index);
 }
 
+// 转录页的时间行(有原音频才用):当前时间 / 总时间,滑块按百分比走。
+// 播的时候由 timeupdate 推着走,原音频一就绪就填总时长。
+export function syncListenTime(media) {
+  const cur = document.getElementById("listen-time-cur");
+  const total = document.getElementById("listen-time-total");
+  const seek = document.getElementById("listen-seek");
+  if (!media || (!cur && !total && !seek)) return;
+  if (cur && Number.isFinite(media.currentTime)) cur.textContent = fmtTime(media.currentTime);
+  if (total && Number.isFinite(media.duration) && media.duration > 0) total.textContent = fmtTime(media.duration);
+  if (seek && Number.isFinite(media.duration) && media.duration > 0) seek.value = String(Math.round((media.currentTime / media.duration) * 100));
+}
+
+// 转录页拖时间滑块:有原音频就按百分比跳时间,没原音频(TTS 课)就跳句子。
+async function listenSeek(el) {
+  const piece = currentPiece();
+  if (!piece?.lines?.length) return;
+  if (piece.mediaKey) {
+    const media = await ensureImportedMedia(piece);
+    if (!media || !Number.isFinite(media.duration) || !media.duration) return toast("音频还没准备好，稍等一下再拖。");
+    media.currentTime = (Number(el.value) / 100) * media.duration;
+    syncListenTime(media);
+    return;
+  }
+  await playIndex(Math.max(0, Math.min(piece.lines.length - 1, Number(el.value) || 0)));
+}
+
 async function ensureImportedMedia(piece) {
   const media = document.getElementById("media");
   if (!piece?.mediaKey || !media) return null;
@@ -940,6 +1028,15 @@ function highlight(index) {
     state.lessons[piece.id].resume = index;
     save();
   }
+  updateBackFab();
+  // 转录页(没原音频):时间行的滑块跟着正在播的句子走,拖滑块就是跳句子。
+  // 正在拖的时候别跟用户抢。
+  if (piece && !piece.mediaKey) {
+    const seek = document.getElementById("listen-seek");
+    const cur = document.getElementById("listen-time-cur");
+    if (seek && document.activeElement !== seek) seek.value = String(index);
+    if (cur) cur.textContent = `第 ${index + 1} 句`;
+  }
 }
 
 function explainCurrent(el) {
@@ -1003,33 +1100,6 @@ async function resegment() {
     render();
   } catch (error) {
     toast(error.message);
-  }
-}
-
-// Fill in the missing Simplified Chinese translations for the current piece
-// (e.g. an older YouTube import whose lines were saved with zh: ""). Only
-// lines without zh are sent, in batches; a failed batch leaves those lines
-// untranslated and says so instead of failing the whole run.
-async function fillMissingZh(id) {
-  if (fillingZhId) return toast("正在补翻译，别急。");
-  const piece = loadPiece(id);
-  if (!piece?.lines?.length) return toast("没有找到这段材料。");
-  const lines = ensureEdits(piece);
-  const missing = lines.filter((line) => !(line.zh || "").trim() && (line.text || "").trim());
-  if (!missing.length) return toast("中文翻译已经齐了。");
-  const status = document.getElementById("player-status");
-  fillingZhId = id;
-  try {
-    if (status) status.textContent = `正在补翻译 0/${missing.length}…`;
-    const result = await translateLines(lines, piece.lang || "en", (done, total) => {
-      if (status) status.textContent = `正在补翻译 ${done}/${total}…`;
-    });
-    save();
-    render();
-    if (result.failed > 0) toast(`补好了 ${result.translated}/${result.total} 句，${result.failed} 句没补上，可以再点一次试试。`);
-    else toast(`中文翻译补好了，共 ${result.translated} 句。`);
-  } finally {
-    fillingZhId = "";
   }
 }
 
@@ -1111,11 +1181,11 @@ async function playSegment() {
   await speakSequence(segLines.map((line) => line.text), piece.lang, ui.rate, (local) => highlight(base + local));
 }
 
-async function copyLine(el) {
-  const text = el.dataset.text || "";
+async function copyText(text, okMsg) {
   try {
     await navigator.clipboard.writeText(text);
-    toast("已复制这句");
+    toast(okMsg);
+    return true;
   } catch {
     const box = document.createElement("textarea");
     box.value = text;
@@ -1123,20 +1193,105 @@ async function copyLine(el) {
     box.select();
     try {
       document.execCommand("copy");
-      toast("已复制这句");
+      toast(okMsg);
+      return true;
     } catch {
-      toast("复制不了，长按这句自己选一下。");
+      toast("复制不了，长按自己选一下。");
+      return false;
+    } finally {
+      box.remove();
     }
-    box.remove();
   }
+}
+
+async function copyLine(el) {
+  await copyText(el.dataset.text || "", "已复制这句");
+}
+
+// 转录页 ••• 菜单里的“复制全文”:整段双语文字稿一次拷走。
+async function copyAll() {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = state.edits[piece.id] || piece.lines || [];
+  const text = toTxt(lines);
+  if (!text.trim()) return toast("这段还没有文字稿。");
+  await copyText(text, "全文已复制");
+}
+
+// 转录页右上角的下载:有原音频就下音频文件(存在这台设备上的那份),
+// 没原音频(TTS 课、YouTube 字幕)就下双语文字稿 .txt。
+async function downloadPiece() {
+  const piece = currentPiece();
+  if (!piece) return;
+  if (piece.mediaKey) {
+    try {
+      const blob = await idbGet(piece.mediaKey);
+      if (!blob) return toast("这段音频还没从这台设备读出来。");
+      const ext = { "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a", "audio/ogg": "ogg", "audio/webm": "webm", "video/mp4": "mp4", "video/webm": "webm" }[blob.type] || (piece.mediaKind === "video" ? "mp4" : "mp3");
+      toast("开始下载音频…");
+      download(`${piece.title || "audio"}.${ext}`, blob, blob.type || "audio/mpeg");
+      return;
+    } catch {
+      return toast("下载不了，先试试重新导入这段音频。");
+    }
+  }
+  const lines = state.edits[piece.id] || piece.lines || [];
+  toast("开始下载双语文字稿…");
+  download(`${piece.title || "transcript"}.txt`, toTxt(lines));
 }
 
 function editLine(el) {
   const index = Number(el.dataset.line);
-  ui.editing = true;
+  const piece = currentPiece();
+  if (!piece) return;
+  // 去专门的编辑页,打开后滚到这一句并标出来。
   ui.editLine = index;
+  location.hash = `#/listen/${piece.id}/edit`;
+  setTimeout(() => document.getElementById(`edit-row-${index}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+}
+
+function addLine(index) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = ensureEdits(piece);
+  // 顶上的按钮 data-i="-1":加在最后;卡片下的按钮:加在这一句后面。
+  const at = index < 0 ? lines.length : Math.min(index + 1, lines.length);
+  lines.splice(at, 0, { speaker: "", text: "", zh: "" });
+  save();
+  ui.editLine = at;
   render();
-  setTimeout(() => document.getElementById(`edit-row-${index}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  setTimeout(() => document.getElementById(`edit-row-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+}
+
+function moveLine(index, dir) {
+  const piece = currentPiece();
+  if (!piece) return;
+  const lines = ensureEdits(piece);
+  const to = index + dir;
+  if (to < 0 || to >= lines.length) return;
+  [lines[index], lines[to]] = [lines[to], lines[index]];
+  save();
+  ui.editLine = to;
+  render();
+}
+
+function resetEdits() {
+  const piece = currentPiece();
+  if (!piece) return;
+  delete state.edits[piece.id];
+  save();
+  ui.editLine = -1;
+  render();
+  toast("已恢复成原来的字幕。");
+}
+
+function saveEdits() {
+  const piece = currentPiece();
+  if (!piece) return;
+  save();
+  ui.editLine = -1;
+  toast("已保存。");
+  location.hash = `#/listen/${piece.id}/transcript`;
 }
 
 function toggleFavLine(el) {
@@ -1210,6 +1365,17 @@ function scrollToCurrentLine() {
   const row = document.getElementById(`line-${ui.index ?? 0}`);
   if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
   else toast("还没有播到哪句，先点一句播起来。");
+}
+
+// 转录页的悬浮“回到当前”按钮:正在播的那句在屏幕里就藏起来,滑出去了
+// 才露出来,点一下回到那句。播到下一句、翻页、滚页面时都重新算一次。
+export function updateBackFab() {
+  const fab = document.querySelector(".listen-back-fab");
+  if (!fab) return;
+  const row = document.getElementById(`line-${ui.index ?? 0}`);
+  if (!row) { fab.classList.add("fab-hidden"); return; }
+  const r = row.getBoundingClientRect();
+  fab.classList.toggle("fab-hidden", r.top >= 0 && r.bottom <= window.innerHeight);
 }
 
 // 盲听里哪句没听懂:露出来、标上,精听和转录页都会提醒。
@@ -1492,7 +1658,7 @@ async function saveImport() {
       });
       const id = uid("import");
       let reason = `已抓到 YouTube 的${langName}字幕（${data.track?.kind === "auto" ? "自动生成" : "人工"}字幕），可以直接精听。`;
-      if (result.failed > 0) reason += `中文翻译补了 ${result.translated}/${result.total} 句，剩下的可以在精听页点“补中文翻译”。`;
+      if (result.failed > 0) reason += `中文翻译补了 ${result.translated}/${result.total} 句，剩下的打开精听页会自动再补。`;
       state.imports.unshift({ id, title: `YouTube · ${data.videoId} · ${langName}`, lang: langCode, status: "ready", reason, lines, mediaKey: "", mediaKind: "", cefr: "", topic: "导入", words: [] });
       created.push({ id, lang: langCode });
     }
