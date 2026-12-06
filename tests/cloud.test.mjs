@@ -92,7 +92,7 @@ test("translateAuthError: Supabase English errors become plain Chinese", () => {
   assert.equal(translateAuthError({ message: "Password should be at least 6 characters" }), "密码至少要 6 位。");
   assert.equal(translateAuthError({ message: "Email rate limit exceeded" }), "试得太频繁了，请过一会儿再试。");
   assert.equal(translateAuthError({ message: "Failed to fetch" }), "网络连不上云端，学习记录还保存在这台设备。");
-  assert.equal(translateAuthError(null), "登录失败，请检查网络后重试。");
+  assert.equal(translateAuthError(null), "登录失败，请检查邮箱密码后重试。");
   assert.match(translateAuthError({ message: "Something odd happened" }), /登录失败/);
   assert.equal(translateAuthError({ message: "Something odd happened" }), "登录失败，请检查邮箱密码后重试。");
 });
@@ -107,7 +107,6 @@ test("translateSyncError: sync failures stay plain Chinese, never raw DB text", 
   const fallback = translateSyncError({ message: "Something odd happened" });
   assert.equal(fallback, "同步失败，学习记录还保存在这台设备，稍后再试。");
   assert.doesNotMatch(fallback, /user_progress|foreign key|登录失败/);
-});
 });
 
 test("syncStatusText: every status has a plain-Chinese line", () => {
