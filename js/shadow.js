@@ -1,13 +1,9 @@
 import { speak, stopAudio } from "./audio.js";
 import { scoreUtterance } from "./util.js";
 
-const tips = {
-  en: "英语跟读先抓连读、弱读和重音。落后大约半拍再开口，模仿声音和节奏，不必抢在原句前面。",
-  ko: "韩语跟读注意连音、收音，以及这句话是对店员、朋友还是长辈。落后大约半拍，口型和收音一起模仿。",
-};
-
-export function shadowIntro(lang) {
-  return `${tips[lang] || tips.en} 第一次会请求麦克风。如果拒绝，可以在浏览器地址栏的锁定图标里允许麦克风，也可以先把听到的句子打出来对照。`;
+// 第一次跟读前只说一句:麦克风怎么允许。不教发音规则(用户不要发音提示)。
+export function shadowIntro() {
+  return "第一次会请求麦克风。如果拒绝，可以在浏览器地址栏的锁定图标里允许麦克风，也可以先把听到的句子打出来对照。";
 }
 
 export async function ensureMic() {
