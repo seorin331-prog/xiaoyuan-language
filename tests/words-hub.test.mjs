@@ -5,6 +5,7 @@ import { render } from "../js/views.js";
 import { dispatch, onChange } from "../js/dispatch.js";
 import { ui } from "../js/session.js";
 import { exportData, importData, state } from "../js/store.js";
+import { loadWordbook } from "../content/wordbooks/index.js";
 import { dayKey } from "../js/util.js";
 
 // Node smoke render: views.js imports cleanly in Node (blank state, no
@@ -37,9 +38,10 @@ test("words hub: three tabs render, old pages redirect to hub tabs", () => {
 
   const list = render(route("#/words/list"));
   assert.match(list, /搜索生词/);
-  assert.match(list, /常错的/);
   assert.match(list, /导出 PDF/);
-  assert.match(list, /句子/);
+  assert.doesNotMatch(list, /常错的/);
+  assert.doesNotMatch(list, /按熟悉程度筛选/);
+  assert.doesNotMatch(list, /句子/);
   assert.doesNotMatch(list, /#\/study/);
   assert.doesNotMatch(list, /#\/vocab/);
 
@@ -303,4 +305,19 @@ test("diary map: locked day cards show just 🔒, no per-card text", () => {
   const html = render(route("#/diary"));
   assert.match(html, /<small>🔒<\/small>/);
   assert.doesNotMatch(html, /<small>完成第/);
+});
+
+test("wordbook detail: a book opens even when its language is not the active one", async () => {
+  // The books tab lists both languages, so 看词书 must not reject a book
+  // just because the learner is currently on the other side.
+  await loadWordbook("topik-1");
+  const before = state.activeLang;
+  try {
+    state.activeLang = "en";
+    const html = render(route("#/wordbook/topik-1"));
+    assert.match(html, /TOPIK 初级/);
+    assert.doesNotMatch(html, /没有这本词书/);
+  } finally {
+    state.activeLang = before;
+  }
 });
