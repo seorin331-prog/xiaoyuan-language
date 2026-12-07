@@ -530,6 +530,31 @@ test("news handler: ranking source returns 4 live articles (source naver-ranking
   }
 });
 
+test("news handler: tries more candidates when some fail the gates, still returns 4", async () => {
+  // 6 家媒体各 1 篇,第 1 篇正文太短(过不了 800 字),后面 5 篇都够格。
+  // 只给 4 个候选的话,第 1 篇一挂就只剩 3 篇;多给候选才能补满 4 篇。
+  const ranking = [1, 2, 3, 4, 5, 6].map((n) => `
+<div class="rankingnews_box"><strong class="rankingnews_name">매체${n}</strong>
+<ul class="rankingnews_list"><li><div class="list_content">
+<a href="https://n.news.naver.com/article/0${n}0/000000000${n}?ntype=RANKING" class="list_title">제목${n} 뉴스 기사입니다</a>
+</div></li></ul></div>`).join("");
+  const shortHtml = `<html><head><title>짧은 기사 - 네이버 뉴스</title></head><body><div>2026.12.07. 오후 3시</div><article id="dic_area">짧은 기사입니다.</article></body></html>`;
+  _resetNewsCache();
+  const restore = stubFetch(async (url) => {
+    if (String(url).includes("ranking/popularDay")) return mockRes({ body: ranking });
+    if (String(url).includes("/article/010/0000000001")) return mockRes({ body: shortHtml });
+    return mockRes({ body: testArticleHtml("좋은 기사") });
+  });
+  try {
+    const payload = await callNews();
+    assert.equal(payload.source, "naver-ranking");
+    assert.equal(payload.articles.length, 4, "skips the too-short first candidate and fills to 4");
+    assert.ok(!payload.articles.some((art) => art.url.includes("/article/010/0000000001")), "the too-short article is not included");
+  } finally {
+    restore();
+  }
+});
+
 test("news handler: ranking fetch fails -> fallback articles (source fallback), page never blank", async () => {
   _resetNewsCache();
   const restore = stubFetch(async () => { throw new Error("network down"); });
