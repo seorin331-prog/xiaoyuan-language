@@ -27,6 +27,7 @@ const ALLOWED_HOSTS = [
   { suffix: ".bbc.com", source: "bbc" },
   { suffix: ".bbc.co.uk", source: "bbc" },
   { suffix: ".ted.com", source: "ted" },
+  { suffix: ".naver.com", source: "naver" },
 ];
 
 export const config = { api: { bodyParser: { sizeLimit: "32kb" } } };
@@ -185,6 +186,31 @@ export function extractTedTranscript(html) {
   return texts.filter((text) => /[.!?。]$/.test(text));
 }
 
+// Naver 新闻正文:在 <article id="dic_area"> 里,原文按 <br> 分段(不是
+// <p>),开头有摘要 div 和标题 div,中间夹着图片 div 和加粗导语,先把
+// 它们去掉。标题取 <title>(og:title 会被截断),日期取 “YYYY.MM.DD.
+// 오전/오후” 的 입력 时间。2026-12-07 在 3 篇真文章上验证过。
+export function extractNaverArticle(html) {
+  const match = String(html || "").match(/<article[^>]*id=["']dic_area["'][^>]*>([\s\S]*?)<\/article>/i);
+  if (!match) return null;
+  let scope = match[1];
+  scope = scope.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "");
+  scope = scope.replace(/<div[^>]*class=["'][^"']*(navernews_end_summary|end_photo_org|nbd_im_w)[^"']*["'][\s\S]*?<\/div>/gi, "");
+  scope = scope.replace(/<div[^>]*class=["']navernews_end_title["'][^>]*>[\s\S]*?<\/div>/gi, "");
+  scope = scope.replace(/<strong[^>]*>[\s\S]*?<\/strong>/gi, "");
+  scope = scope.replace(/<br\s*\/?>/gi, "\n");
+  scope = scope.replace(/<[^>]+>/g, " ");
+  scope = decodeEntities(scope);
+  const paras = scope.split(/\n+/).map((s) => s.replace(/\s+/g, " ").trim())
+    .map((t) => t.replace(/^(클립아트코리아|연합뉴스|뉴시스|뉴스1|사진\s*=\s*[^\s]*)\s*/, ""))
+    .filter((t) => t.length >= 30 && !/^(사진|▲|\/사진)/.test(t) && !/무단전재|ⓒ|기자 =|@|광고|구독|좋아요|댓글/i.test(t));
+  const titleMatch = String(html || "").match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? decodeEntities(titleMatch[1]).replace(/\s+-\s+[^-]*$/, "").trim() : "";
+  const dateMatch = String(html || "").match(/(\d{4})\.(\d{2})\.(\d{2})\.\s*(오전|오후)/);
+  const date = dateMatch ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}` : "";
+  return { title, date, paras };
+}
+
 export function cleanArticleText(text) {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   return clean.length > MAX_CHARS ? clean.slice(0, MAX_CHARS) : clean;
@@ -230,7 +256,14 @@ async function fetchHtmlArticle(parsed) {
   const html = await fetchText(parsed.url);
   if (!html) return null;
   let paragraphs = [];
-  if (parsed.source === "bbc") {
+  if (parsed.source === "naver") {
+    const naver = extractNaverArticle(html);
+    if (naver) {
+      paragraphs = naver.paras;
+      if (paragraphs.length) return { title: naver.title || pageTitle(html), text: paragraphs.join("\n\n"), date: naver.date };
+    }
+    return null;
+  } else if (parsed.source === "bbc") {
     paragraphs = extractBbcTranscript(html);
     if (!paragraphs.length) paragraphs = extractParagraphs(html);
   } else if (parsed.source === "ted") {
@@ -282,10 +315,10 @@ export default async function handler(req, res) {
   if (!parsed) {
     return json(res, 400, {
       code: "invalid_url",
-      error: "这个链接抓不到正文。现在支持 VOA Learning English、BBC Learning English、TED 和维基百科（英文、韩文）的文章链接。",
+      error: "这个链接抓不到正文。现在支持 VOA Learning English、BBC Learning English、TED、维基百科（英文、韩文）和 Naver 新闻的文章链接。",
     }, origin);
   }
-  const names = { voa: "VOA Learning English", bbc: "BBC Learning English", ted: "TED", wikipedia: "维基百科" };
+  const names = { voa: "VOA Learning English", bbc: "BBC Learning English", ted: "TED", wikipedia: "维基百科", naver: "Naver" };
   const noText = {
     code: "no_text",
     error: parsed.source === "ted"
@@ -304,9 +337,10 @@ export default async function handler(req, res) {
       provider: names[parsed.source],
       source: parsed.source,
       title: fetched.title || parsed.title || names[parsed.source],
-      lang: parsed.source === "wikipedia" ? parsed.lang : (parsed.source === "voa" || parsed.source === "bbc" || parsed.source === "ted" ? "en" : ""),
+      lang: parsed.source === "wikipedia" ? parsed.lang : (parsed.source === "naver" ? "ko" : (parsed.source === "voa" || parsed.source === "bbc" || parsed.source === "ted" ? "en" : "")),
       url: parsed.url,
       text,
+      ...(fetched.date ? { date: fetched.date } : {}),
     }, origin);
   } catch {
     return json(res, 502, { code: "fetch_failed", error: "抓正文时出了问题，请稍后再试。" }, origin);
