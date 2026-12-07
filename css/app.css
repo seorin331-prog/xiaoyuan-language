@@ -718,3 +718,9 @@ body {
 .story-grammar-ex { color: var(--muted); font-size: 13px; }
 /* 今日热点:新闻正文卡片,每行是可点词、可朗读、可收藏的句子。 */
 .news-body .line { margin: 8px 0; }
+/* 今日热点:每句下面的三个小按钮(翻译/讲解/收藏)都用可爱粉丸子,不要浏览器默认灰底。点开/已收藏是薄荷绿。 */
+.news-btn { display: inline-flex; align-items: center; gap: 4px; background: #FDE8EE; color: #6d3140; border: 2px dashed #F9A8B8; border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 700; box-shadow: 0 6px 14px #3d5a4814; white-space: nowrap; }
+.news-btn.on { background: #A8D5BA; color: #3D5A48; border-color: #A8D5BA; border-style: solid; }
+/* 今日热点:正文最前面的导读,一句话说清这篇讲什么。 */
+.news-intro { background: linear-gradient(135deg, #FDE8EE, #FFF6E3); border: 2px dashed #F9A8B8; border-radius: 16px; padding: 12px 16px; font-size: 13px; line-height: 1.7; color: #6d3140; margin: 0 0 14px; }
+.news-body .line-zh { margin: 2px 0 0; font-size: 13px; color: #6d3140; line-height: 1.7; }
