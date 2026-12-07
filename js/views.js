@@ -158,7 +158,7 @@ function study() {
   const favCount = Object.keys(state.listenFavs || {}).filter((k) => state.listenFavs[k]).length;
   const favStatus = favCount ? `已收藏 ${favCount} 句` : "还没有收藏";
   const items = ko
-    ? [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["news", "今日热点", "#/news", "每天 3 篇 Naver 热点新闻，精读 + TOPIK 背词", "每天更新"], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
+    ? [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["news", "今日热点", "#/news", "每天 4 篇 Naver 热点新闻，精读 + TOPIK 背词", "每天更新"], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
     : [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
 }
@@ -412,7 +412,7 @@ function newsList() {
   const data = ui.news;
   if (!data) {
     fetchNews().then(() => redrawNews("#/news"));
-    return page("学习模块", "今日热点", `<p class="page-desc">每天 3 篇 Naver 热点新闻：读真新闻，背 TOPIK 词。</p><p class="muted">正在打开今天的热点新闻…</p>`);
+    return page("学习模块", "今日热点", `<p class="page-desc">每天 4 篇 Naver 热点新闻：读真新闻，背 TOPIK 词。</p><p class="muted">正在打开今天的热点新闻…</p>`);
   }
   const articles = data.articles || [];
   const note = data.source === "fallback" ? "今天还没拉到新新闻，先看这几篇（Naver 真实文章）。" : "来自 Naver，今天的热点。";
@@ -435,13 +435,28 @@ function newsArticle(id) {
   const piece = newsPiece(art);
   const lines = art.lines || [];
   const favs = state.listenFavs || {};
+  const intro = detail.intro
+    ? `<p class="news-intro">✦ ${esc(detail.intro)}</p>`
+    : detail.introState === "working"
+      ? `<p class="news-intro muted">正在想想这篇讲什么…</p>`
+      : "";
   return `<div class="eyebrow">今日热点 · NAVER · ${esc(art.date || "")}</div><h1 class="page-title">${esc(art.title)}</h1>
   <p class="page-desc"><span class="pill">${esc(art.level || "TOPIK 3")}</span> <a href="${esc(art.url)}" target="_blank" rel="noreferrer">在 Naver 上看原文 ↗</a></p>
+  ${intro}
   ${art.bodyMissing ? `<p class="warn">正文没取到，先看摘要，全文去 Naver 看。</p>` : ""}
   <div class="bar"><button type="button" class="primary" data-act="news-read">🔊 朗读全文</button><button type="button" class="secondary" data-act="stop">■ 停止</button><a class="ghost" href="#/news">← 回今日热点</a></div>
   <section class="card news-body">${lines.map((line, index) => {
     const fav = favs[lineKey(piece.id, index)];
-    return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="play-line" title="点一下就读这句"><p class="src">${linkify(line.text || "", "ko", { sentence: line.text || "", zh: line.zh || "" })}</p><div class="bar"><button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button><button type="button" data-act="fav-line" data-id="${esc(piece.id)}" data-line="${index}" aria-pressed="${fav ? "true" : "false"}">${fav ? "★ 已收藏" : "☆ 收藏"}</button></div></article>`;
+    const open = !!detail.lineZhOpen[index];
+    const lineZh = detail.lineZh[index] || "";
+    const zhHtml = open
+      ? detail.lineZhState === "done" && lineZh
+        ? `<p class="line-zh">${esc(lineZh)}</p>`
+        : detail.lineZhState === "failed"
+          ? `<p class="line-zh"><button type="button" class="news-btn" data-act="news-retry-line-zh">这句翻译没取到，点一下重试</button></p>`
+          : `<p class="line-zh muted">正在翻译这句…</p>`
+      : "";
+    return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="play-line" title="点一下就读这句"><p class="src">${linkify(line.text || "", "ko", { sentence: line.text || "", zh: line.zh || "" })}</p>${zhHtml}<div class="bar"><button type="button" class="news-btn${open ? " on" : ""}" data-act="news-line-zh" data-i="${index}">${open ? "收起翻译" : "翻译"}</button><button type="button" class="news-btn" data-act="explain" data-i="${index}">✦ 讲解</button><button type="button" class="news-btn${fav ? " on" : ""}" data-act="fav-line" data-id="${esc(piece.id)}" data-line="${index}" aria-pressed="${fav ? "true" : "false"}">${fav ? "★ 已收藏" : "☆ 收藏"}</button></div></article>`;
   }).join("")}</section>
   ${newsExtras(art, detail)}
   ${newsFlipCard(art, detail)}`;
