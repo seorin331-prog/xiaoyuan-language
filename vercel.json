@@ -14,6 +14,15 @@
     },
     "api/article-text.js": {
       "maxDuration": 60
+    },
+    "api/news.js": {
+      "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/news",
+      "schedule": "0 23 * * *"
+    }
+  ]
 }
