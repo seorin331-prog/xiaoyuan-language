@@ -69,6 +69,9 @@ function blank() {
     listenSegs: {},
     listenWords: {},
     listenExplain: {},
+    // 今日热点词源缓存:词 → {type: loan|sino|native, source},AI 生成
+    // 后按词存,下次点词直接显示,不用再问 AI。
+    newsEtymology: {},
     // 词组画线:每段材料每句最多 3 个重点短语(原文+中文意思),AI 一次挑完按段存。
     listenPhrases: {},
     // 画线短语点开后的 AI 讲解,按“短语 + 所在句子”存,同一短语在不同句里各讲各的。
@@ -169,6 +172,7 @@ export function normalize(raw) {
   next.listenSegs = raw.listenSegs || {};
   next.listenWords = raw.listenWords || {};
   next.listenExplain = raw.listenExplain || {};
+  next.newsEtymology = raw.newsEtymology || {};
   next.listenPhrases = raw.listenPhrases || {};
   next.listenPhraseExplain = raw.listenPhraseExplain || {};
   next.listenNotes = raw.listenNotes || {};
