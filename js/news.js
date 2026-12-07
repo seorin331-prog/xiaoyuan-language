@@ -1,9 +1,10 @@
-// 今日热点:每天 3 篇 Naver 热点新闻精读 + TOPIK 背单词(韩语 only)。
+// 今日热点:每天 4 篇 Naver 热点新闻精读 + TOPIK 背单词(韩语 only)。
 //
-// 数据流:浏览器先取 /api/news(有 Naver key 时是当天拉到的真新闻,
-// 没 key 或拉取失败时服务端直接返回备用文章)。取不到就用本地的
-// content/news-fallback.js,页面绝不空白。翻译、本文语法、词源走
-// 现有的 /api/ai,和生成文章那套做法一样:先占位,后台补,补好重画。
+// 数据流:浏览器先取 /api/news(服务端每天从 Naver 热榜公开页拉
+// 当天的真新闻,不用 key;拉不到就直接返回备用文章)。取不到就用
+// 本地的 content/news-fallback.js,页面绝不空白。翻译、本文语法、
+// 词源走现有的 /api/ai,和生成文章那套做法一样:先占位,后台补,
+// 补好重画。
 import { apiUrl } from "./api.js";
 import { ui } from "./session.js";
 import { highlightStory, koreanStemVariants, toJamo } from "./util.js";
@@ -93,6 +94,29 @@ export function parseNewsEtymology(text) {
   return out;
 }
 
+// 每句翻译:逐句翻,不是整篇翻。一句韩语只翻一句中文,顺序和句数
+// 都和原文一致,页面上的“翻译”按钮按行取,不怕串句。输入带编号
+// 是帮 AI 数数,输出不许带编号、不许多余文字。
+export function newsLineZhPrompt(lines) {
+  const numbered = (lines || []).map((line, i) => `${i + 1}. ${line}`).join("\n");
+  return `把下面这篇韩语新闻的每一句都翻成中文,一句韩语只翻一句中文,顺序不变,句数不变。严格按下面的格式返回,一行一句中文翻译,不要编号,不要多余文字,不要 markdown:\n${numbered}`;
+}
+
+// 解析上面的格式:一行一句。行数必须和原文句数完全一致,少一行
+// 或多一行都直接丢掉(宁可不显示,也别把别句的翻译贴到这句下面)。
+export function parseNewsLineZh(text, count) {
+  const lines = String(text || "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  if (!count || lines.length !== count) return null;
+  return lines;
+}
+
+// 文章导读:放在正文最前面的一句话,说清这篇讲什么,语气亲切可爱,
+// 像小源在跟朋友介绍一篇有意思的新闻。只返回这一句话。
+export function newsIntroPrompt(article) {
+  const head = [article?.title, ...(article?.lines || []).slice(0, 3).map((line) => line.text)].filter(Boolean).join("\n");
+  return `下面是一篇韩语新闻的标题和开头。请用一句话、亲切可爱的语气,用中文说说这篇文章主要讲什么,让读者一看就想点进去读。只返回这一句话,不要多余文字,不要 markdown:\n${head}`;
+}
+
 // 词源的显示格式,三类固定,拿不准(没数据)就不显示这一行。
 // 外来语:词源:英语 drama / 汉字词:词源:汉字 學校 / 固有词:词源:固有词
 export function formatEtymology(ety) {
@@ -161,9 +185,9 @@ export function estimateNewsLevel(words) {
   return "TOPIK 3";
 }
 
-// 取今天的新闻:先问 /api/news(有 Naver key 时是当天拉到的真新闻,
-// 没 key 或拉取失败时服务端直接返回备用文章)。连不上服务端就用
-// 本地备用文件。结果存在 ui.news 里,一个会话只取一次。
+// 取今天的新闻:先问 /api/news(服务端从 Naver 热榜公开页拉当天
+// 的真新闻,拉不到就直接返回备用文章)。连不上服务端就用本地备
+// 用文件。结果存在 ui.news 里,一个会话只取一次。
 export async function fetchNews() {
   if (ui.news) return ui.news;
   if (ui.newsLoading) return ui.newsLoading;
@@ -201,6 +225,9 @@ export function getNewsArticle(id) {
 // 文章页的运行时状态:翻译、语法、背词进度都按文章 id 存,重画不丢,
 // 换文章也不串。备用文章自带翻译和语法,直接是 done;运行时拉到的
 // 新文章没有,现场生成(见 dispatch.js 的 fillNewsZh/fillNewsGrammar)。
+// 每句翻译(lineZh)按行存,和韩语句子一一对应,行数对不上就不用;
+// 导读(intro)是正文最前面那句可爱的小介绍,备用文章自带,新文章
+// 现场生成。lineZhOpen 记着用户点开了哪几句的翻译,重画不丢。
 export function newsDetail(article) {
   const id = article.id;
   if (!ui.newsDetail[id]) {
@@ -209,6 +236,11 @@ export function newsDetail(article) {
       zhState: article.zh ? "done" : "idle",
       grammar: article.grammar || [],
       grammarState: article.grammar?.length ? "done" : "idle",
+      lineZh: [],
+      lineZhState: "idle",
+      lineZhOpen: {},
+      intro: article.intro || "",
+      introState: article.intro ? "done" : "idle",
       learn: null,
     };
   }
