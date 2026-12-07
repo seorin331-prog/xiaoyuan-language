@@ -17,7 +17,7 @@ import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, 
 import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, retryTranslations, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt, storyTranslatePrompt, storyGrammarPrompt, parseStoryGrammar } from "./story.js";
-import { getNewsArticle, newsDetail, newsGrammarPrompt, newsIntroPrompt, newsLearn, newsLineZhPrompt, newsPiece, parseNewsGrammar, parseNewsLineZh } from "./news.js";
+import { getNewsArticle, newsDetail, newsGrammarPrompt, newsIntroPrompt, newsLearn, newsLineZhPrompt, newsPiece, parseNewsGrammar, parseNewsLineZh, attachNewsGrammarArticleEx } from "./news.js";
 import { highlightStory } from "./util.js";
 import { dayKey, download, esc, fmtTime, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
@@ -351,6 +351,14 @@ async function run(act, el) {
     return render();
   }
   if (act === "news-retry-line-zh") { const art = currentNewsArticle(); if (art) newsDetail(art).lineZhState = "idle"; return fillNewsLineZh(art); }
+  if (act === "news-grammar-open") {
+    const art = currentNewsArticle();
+    if (!art) return render();
+    const detail = newsDetail(art);
+    const i = Number(el.dataset.i);
+    detail.grammarOpen = detail.grammarOpen === i ? -1 : i;
+    return render();
+  }
   if (act === "news-flip") { const s = currentNewsLearn(); if (s) s.flipped = !s.flipped; return render(); }
   if (act === "news-move") {
     const s = currentNewsLearn();
@@ -524,12 +532,15 @@ async function fillNewsGrammar(article) {
   const detail = newsDetail(article);
   if (detail.grammarState !== "idle") return;
   detail.grammarState = "working";
+  detail.grammarOpen = -1;
   render();
   try {
     const text = [article.title, ...article.lines.map((line) => line.text)].join("\n");
     const answer = await askAI(newsGrammarPrompt(text), 1100);
     if (ui.newsDetail[article.id] !== detail) return;
     detail.grammar = parseNewsGrammar(answer);
+    // 文中原句贴到每个点上(高亮用):从正文里找,找不到就不标高亮。
+    attachNewsGrammarArticleEx(detail.grammar, article);
     detail.grammarState = detail.grammar.length ? "done" : "failed";
   } catch {
     if (ui.newsDetail[article.id] !== detail) return;
