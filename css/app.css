@@ -714,3 +714,7 @@ body {
 .story-grammar-point { margin: 12px 0; }
 .story-grammar-point b { display: block; margin-bottom: 2px; }
 .story-grammar-point p { margin: 0; line-height: 1.7; }
+/* 今日热点(2026-12-07):本文语法的例句行,和讲解区分开。 */
+.story-grammar-ex { color: var(--muted); font-size: 13px; }
+/* 今日热点:新闻正文卡片,每行是可点词、可朗读、可收藏的句子。 */
+.news-body .line { margin: 8px 0; }
