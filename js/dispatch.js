@@ -17,7 +17,7 @@ import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, 
 import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, retryTranslations, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt, storyTranslatePrompt, storyGrammarPrompt, parseStoryGrammar } from "./story.js";
-import { getNewsArticle, newsDetail, newsGrammarPrompt, newsLearn, newsPiece, parseNewsGrammar } from "./news.js";
+import { getNewsArticle, newsDetail, newsGrammarPrompt, newsIntroPrompt, newsLearn, newsLineZhPrompt, newsPiece, parseNewsGrammar, parseNewsLineZh } from "./news.js";
 import { highlightStory } from "./util.js";
 import { dayKey, download, esc, fmtTime, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
@@ -341,6 +341,16 @@ async function run(act, el) {
   if (act === "news-read") return newsRead();
   if (act === "news-retry-zh") { const art = currentNewsArticle(); if (art) newsDetail(art).zhState = "idle"; return fillNewsZh(art); }
   if (act === "news-retry-grammar") { const art = currentNewsArticle(); if (art) newsDetail(art).grammarState = "idle"; return fillNewsGrammar(art); }
+  if (act === "news-line-zh") {
+    const art = currentNewsArticle();
+    if (!art) return render();
+    const detail = newsDetail(art);
+    const i = Number(el.dataset.i);
+    detail.lineZhOpen[i] = !detail.lineZhOpen[i];
+    if (detail.lineZhOpen[i] && detail.lineZhState === "idle") return fillNewsLineZh(art);
+    return render();
+  }
+  if (act === "news-retry-line-zh") { const art = currentNewsArticle(); if (art) newsDetail(art).lineZhState = "idle"; return fillNewsLineZh(art); }
   if (act === "news-flip") { const s = currentNewsLearn(); if (s) s.flipped = !s.flipped; return render(); }
   if (act === "news-move") {
     const s = currentNewsLearn();
@@ -528,6 +538,49 @@ async function fillNewsGrammar(article) {
   render();
 }
 
+// 每句翻译在后台补:一句韩语只翻一句中文,行数必须和原文句数完全
+// 一致才收(见 parseNewsLineZh),对不上就 failed,绝不把别句的
+// 翻译贴到这句下面。用户点开哪句就显示哪句,不点开不打扰。
+async function fillNewsLineZh(article) {
+  if (!article?.lines?.length) return;
+  const detail = newsDetail(article);
+  if (detail.lineZhState !== "idle") return;
+  detail.lineZhState = "working";
+  render();
+  try {
+    const lines = article.lines.map((line) => line.text);
+    const answer = await askAI(newsLineZhPrompt(lines), 1200);
+    if (ui.newsDetail[article.id] !== detail) return;
+    const parsed = parseNewsLineZh(answer, lines.length);
+    detail.lineZh = parsed || [];
+    detail.lineZhState = parsed ? "done" : "failed";
+  } catch {
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.lineZhState = "failed";
+  }
+  render();
+}
+
+// 导读在后台补:正文最前面那句可爱的小介绍。备用文章自带,这里
+// 直接跳过。失败就留空,不挡正文。
+async function fillNewsIntro(article) {
+  if (!article?.lines?.length) return;
+  const detail = newsDetail(article);
+  if (detail.introState !== "idle") return;
+  detail.introState = "working";
+  render();
+  try {
+    const answer = await askAI(newsIntroPrompt(article), 200);
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.intro = String(answer || "").trim().split(/\n+/)[0] || "";
+    detail.introState = detail.intro ? "done" : "failed";
+  } catch {
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.introState = "failed";
+  }
+  render();
+}
+
 // 文章页打开后(main.js 的 hydrate 里调):缺翻译或语法就后台补,
 // 补好返回 true(调用方重画)。备用文章自带,直接返回 false。
 export async function ensureNewsExtras(articleId) {
@@ -536,10 +589,14 @@ export async function ensureNewsExtras(articleId) {
   const detail = newsDetail(article);
   const needZh = detail.zhState === "idle";
   const needGrammar = detail.grammarState === "idle";
-  if (!needZh && !needGrammar) return false;
+  const needLineZh = detail.lineZhState === "idle";
+  const needIntro = detail.introState === "idle";
+  if (!needZh && !needGrammar && !needLineZh && !needIntro) return false;
   await Promise.all([
     needZh ? fillNewsZh(article) : Promise.resolve(),
     needGrammar ? fillNewsGrammar(article) : Promise.resolve(),
+    needLineZh ? fillNewsLineZh(article) : Promise.resolve(),
+    needIntro ? fillNewsIntro(article) : Promise.resolve(),
   ]);
   return true;
 }
