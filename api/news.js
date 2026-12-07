@@ -178,7 +178,7 @@ async function buildArticles() {
     return null;
   }
   if (!items.length) return null;
-  const candidates = pickCandidates(items, MAX_ARTICLES);
+  const candidates = pickCandidates(items, MAX_CANDIDATES);
   const articles = [];
   for (const item of candidates.slice(0, MAX_CANDIDATES)) {
     if (articles.length >= MAX_ARTICLES) break;
