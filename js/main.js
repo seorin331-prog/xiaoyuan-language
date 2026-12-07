@@ -11,7 +11,7 @@ import { pieceById } from "../content/index.js";
 import { render } from "./views.js";
 import { streakFrom, weekCount } from "./progress.js";
 
-const KO_ONLY = new Set(["hangul", "diary", "shop", "grammar", "cafe", "radio", "reading", "practice"]);
+const KO_ONLY = new Set(["hangul", "diary", "shop", "grammar", "cafe", "radio", "reading", "practice", "news"]);
 const EN_ONLY = new Set(["library"]);
 
 setQuotaHandler(openQuota);
