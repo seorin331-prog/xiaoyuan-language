@@ -3,9 +3,14 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   NEWS_MAX_GRAMMAR,
+  attachNewsGrammarArticleEx,
   estimateNewsLevel,
+  findNewsGrammarLine,
   formatEtymology,
   newsEtymologyPrompt,
+  newsGrammarArticleZh,
+  newsGrammarDetail,
+  newsGrammarHighlight,
   newsGrammarPrompt,
   newsIntroPrompt,
   newsLineZhPrompt,
@@ -13,6 +18,7 @@ import {
   parseNewsGrammar,
   parseNewsLineZh,
   pickNewsWords,
+  resolveNewsGrammarArticleEx,
   splitNewsSentences,
 } from "../js/news.js";
 import { fallbackArticles, FALLBACK_DATE } from "../content/news-fallback.js";
@@ -22,9 +28,10 @@ import { state } from "../js/store.js";
 import { favoriteGroups, render } from "../js/views.js";
 
 // 今日热点 (2026-12-07):每天 4 篇 Naver 热点新闻精读 + TOPIK 背单词。
-// 文章页顺序固定:韩文正文→整篇中文翻译在文章下面→本文语法(最多 8
-// 点,每点 1–2 句讲解 + 1–2 个例句)→TOPIK 翻卡片(8–12 个,带词源)。
-// 词源只分三类:外来语标英语,汉字词标汉字,固有词标固有词。
+// 文章页顺序固定:韩文正文→整篇中文翻译在文章下面→本文语法(只列
+// 语法形式,点开看详情:文章内用法高光 + 其他例句)→TOPIK 翻卡片
+// (8–12 个,带词源)。词源只分三类:外来语标英语,汉字词标汉字,
+// 固有词标固有词。
 
 const route = (hash) => {
   const [path, query] = hash.replace(/^#\/?/, "").split("?");
@@ -33,15 +40,18 @@ const route = (hash) => {
 
 const NEWS_TEXT = "오늘 날씨가 정말 좋네요. 학교 앞에서 친구를 만났어요. 시간은 오후 세 시예요. 행사에 참여했어요. 참여가 많아졌어요.";
 
-test("newsGrammarPrompt: asks for at most 8 points, only patterns actually in the article, strict format", () => {
+test("newsGrammarPrompt: asks for at most 8 points, only patterns actually in the article, explanation of use in the article, other examples not from the article", () => {
   const prompt = newsGrammarPrompt("오늘 날씨가 좋아요.");
   assert.match(prompt, /最多 8/);
   assert.match(prompt, /实际|真正/);
   assert.match(prompt, /语法点 \| 讲解/);
+  assert.match(prompt, /这篇文章里是怎么用的/);
+  assert.match(prompt, /其他例句/);
+  assert.match(prompt, /不要用文中的原句/);
   assert.doesNotMatch(prompt, /6/);
 });
 
-test("parseNewsGrammar: parses pattern | note | example pairs, tolerates malformed lines, caps at 8", () => {
+test("parseNewsGrammar: parses pattern | note | other-example pairs, tolerates malformed lines, caps at 8, articleEx starts null", () => {
   const raw = [
     "-아/어 보다 | 表示尝试做某事 | 먹어 봤어요. | 我试着吃了一下。",
     "garbage line without a pipe",
@@ -54,10 +64,98 @@ test("parseNewsGrammar: parses pattern | note | example pairs, tolerates malform
   assert.equal(parsed[0].pattern, "-아/어 보다");
   assert.equal(parsed[0].examples.length, 1);
   assert.equal(parsed[0].examples[0].text, "먹어 봤어요.");
+  assert.equal(parsed[0].articleEx, null, "article sentence is attached at runtime, not from the AI");
   assert.equal(parsed[1].examples.length, 2);
   assert.equal(parsed[2].pattern, "-을 수 있다");
   const many = Array.from({ length: 12 }, (_, i) => `语法${i} | 讲解${i} | 例句${i} | 中文${i}`).join("\n");
   assert.equal(parseNewsGrammar(many).length, NEWS_MAX_GRAMMAR);
+});
+
+// ---- v2 语法:只列清单,点开看详情(文章内用法高光 + 其他例句) ----
+test("newsGrammarHighlight: finds the grammar ending in the article sentence (strict, core, contracted forms)", () => {
+  // 完整结尾直接命中。
+  const m1 = newsGrammarHighlight("조사에 따르면 올해 중학생과 고등학생이 희망하는 직업이 바뀌었다.", "-에 따르면");
+  assert.ok(m1 && m1.at >= 0 && m1.length > 0, "에 따르면 found");
+  assert.equal("조사에 따르면 올해 중학생과 고등학생이 희망하는 직업이 바뀌었다.".slice(m1.at, m1.at + m1.length), "에 따르면");
+  // 词典形动词是活用形:-(으)라고 하다 在文中是 말라고 권고했다,高亮 라고。
+  const m2 = newsGrammarHighlight("이 때문에 위치는 난연 처리된 제품에는 섬유유연제를 쓰지 말라고 권고했다.", "-(으)라고 하다");
+  assert.ok(m2, "라고 found via core");
+  assert.equal("이 때문에 위치는 난연 처리된 제품에는 섬유유연제를 쓰지 말라고 권고했다.".slice(m2.at, m2.at + m2.length), "라고");
+  // 缩约形:3위였던 对应 -았/었던。
+  const m3 = newsGrammarHighlight("지난해 중학생 희망 직업 3위였던 의사는 올해 5위로 내려갔다.", "-았/었던");
+  assert.ok(m3, "였던 found via contracted variant");
+  assert.equal("지난해 중학생 희망 직업 3위였던 의사는 올해 5위로 내려갔다.".slice(m3.at, m3.at + m3.length), "였던");
+  // 元音缩约(워진다、켜야)定位不到,不硬标假高亮。
+  assert.equal(newsGrammarHighlight("섬유 표면이 코팅되면서 세제가 깊숙이 스며들기 어려워져 오염과 얼룩이 덜 지워진다는 점도 지적됐다.", "-아/어지다"), null);
+  assert.equal(newsGrammarHighlight("신장내과 전문의와 상의해 권장량을 지켜야 한다.", "-(아/어/여)야 하다"), null);
+  // 完全没有这个语法:不标。
+  assert.equal(newsGrammarHighlight("오늘 날씨가 좋아요.", "-(으)ㄹ 수 있다"), null);
+});
+
+test("findNewsGrammarLine: returns the first line where the grammar appears, with the highlight span; null when absent", () => {
+  const lines = [
+    { text: "오늘 날씨가 좋아요.", zh: "" },
+    { text: "조사에 따르면 올해 희망 직업이 바뀌었다.", zh: "" },
+    { text: "내일 비가 올까요?", zh: "" },
+  ];
+  const found = findNewsGrammarLine("-에 따르면", lines);
+  assert.equal(found.index, 1);
+  assert.equal(found.text, lines[1].text);
+  assert.ok(found.at >= 0 && found.length > 0);
+  assert.equal(findNewsGrammarLine("-(으)ㄹ 수 있다", lines), null);
+});
+
+test("resolveNewsGrammarArticleEx + attachNewsGrammarArticleEx: baked article sentence is verified against real lines, runtime matching fills the rest", () => {
+  const art = fallbackArticles[0];
+  // 自带的 articleEx 是真实原句:核对通过,直接用那一行。
+  const point = art.grammar[0];
+  const resolved = resolveNewsGrammarArticleEx(point, art);
+  assert.ok(resolved, "article A point 0 resolves");
+  assert.ok(art.lines.some((line) => line.text === resolved.text), "resolved sentence is a real article line");
+  assert.ok(resolved.at >= 0 && resolved.length > 0, "highlight span found");
+  // 没有自带 articleEx 的点:从正文里现找。
+  const bare = { pattern: "-에 따르면", note: "n", articleEx: null, examples: [] };
+  const artB = fallbackArticles[1];
+  assert.ok(resolveNewsGrammarArticleEx(bare, artB), "runtime matching finds -에 따르면 in article B");
+  // 文章里根本没有的语法:返回 null,不编。
+  const absent = { pattern: "-(으)ㄹ 수 있다", note: "n", articleEx: null, examples: [] };
+  assert.equal(resolveNewsGrammarArticleEx(absent, { lines: [{ text: "오늘 날씨가 좋아요.", zh: "" }] }), null);
+  // attach 就地贴上。
+  const points = parseNewsGrammar("-에 따르면 | 引用出处 | 뉴스에 따르면 비가 와요. | 据新闻说要下雨。");
+  attachNewsGrammarArticleEx(points, artB);
+  assert.ok(points[0].articleEx && points[0].articleEx.text, "attached");
+  assert.ok(artB.lines.some((line) => line.text === points[0].articleEx.text));
+});
+
+test("newsGrammarDetail: note + highlighted article sentence + other examples only (article sentence deduped)", () => {
+  const art = fallbackArticles[0];
+  const detail = newsDetail(art);
+  const d = newsGrammarDetail(art.grammar[0], art, detail);
+  assert.ok(d.note.length > 0, "note present");
+  assert.ok(d.articleEx, "article sentence present");
+  assert.ok(art.lines.some((line) => line.text === d.articleEx.text), "article sentence is a real line");
+  assert.ok(d.articleEx.at >= 0 && d.articleEx.length > 0, "highlight span present");
+  assert.ok(d.examples.length >= 1, "other examples present");
+  const norm = (s) => String(s || "").replace(/\s+/g, "").replace(/[“”"']/g, "");
+  assert.ok(!d.examples.some((ex) => norm(ex.text) === norm(d.articleEx.text)), "article sentence is not repeated as an other example");
+  assert.ok(!d.examples.some((ex) => art.lines.some((line) => norm(line.text) === norm(ex.text))), "other examples are not article lines");
+});
+
+test("newsGrammarArticleZh: per-sentence translation first, then the baked whole-translation line (title + sentences)", () => {
+  const art = fallbackArticles[0];
+  const detail = newsDetail(art);
+  // 整篇翻译的行数 = 标题 + 句数,第 i+1 行是第 i 句的翻译。
+  const zhLines = String(art.zh).split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  assert.equal(zhLines.length, art.lines.length + 1, "baked zh is title + one line per sentence");
+  const zh0 = newsGrammarArticleZh(art, detail, 0);
+  assert.ok(zh0.length > 0, "first sentence has a Chinese translation from the baked zh");
+  assert.equal(zh0, zhLines[1]);
+  // 逐句翻译优先。
+  detail.lineZh = art.lines.map((line, i) => `第${i + 1}句中文`);
+  detail.lineZhState = "done";
+  assert.equal(newsGrammarArticleZh(art, detail, 2), "第3句中文");
+  // 哪儿都没有翻译:返回 ""。
+  assert.equal(newsGrammarArticleZh({ lines: [{ text: "안녕하세요.", zh: "" }], zh: "" }, { lineZh: [], zh: "" }, 0), "");
 });
 
 test("newsEtymologyPrompt: asks for exactly the three types, one line per word, no invented source", () => {
@@ -178,7 +276,12 @@ test("fallback file: 4 real Naver articles, non-empty lines, 8-12 words each, et
     assert.ok(art.grammar.length >= 1 && art.grammar.length <= 8, `${art.id} grammar count`);
     for (const point of art.grammar) {
       assert.ok(point.pattern && point.note, `${art.id} grammar point complete`);
-      assert.ok(point.examples.length >= 1, `${art.id} ${point.pattern} has an example`);
+      assert.ok(point.examples.length >= 1, `${art.id} ${point.pattern} has an other example`);
+      // v2:每个点都带一个真实的文中原句(高亮用)+文章以外的其他例句。
+      assert.ok(point.articleEx && point.articleEx.text, `${art.id} ${point.pattern} has a baked article sentence`);
+      assert.ok(art.lines.some((line) => line.text === point.articleEx.text), `${art.id} ${point.pattern} article sentence is a real line`);
+      const norm = (s) => String(s || "").replace(/\s+/g, "").replace(/[“”"']/g, "");
+      assert.ok(!point.examples.some((ex) => art.lines.some((line) => norm(line.text) === norm(ex.text))), `${art.id} ${point.pattern} examples are not article lines`);
     }
     // 导读:每篇都有一句短介绍,放在正文最前面。
     assert.ok(typeof art.intro === "string" && art.intro.length >= 5 && art.intro.length <= 60, `${art.id} has a short intro`);
@@ -204,6 +307,73 @@ test("fallback file: no invented or duplicate words, no wrong-meaning homonym", 
   assert.ok(artD.words.some((word) => word.word === "아울러"), "아울러 is a real word in article D");
   assert.equal(artD.level, "TOPIK 4");
   assert.equal(artD.lines.length, 34);
+});
+
+// v2:备用文章的每个语法点都能在正文里定位到高亮(除了两个元音缩约
+// 实在定位不到的,详情里只显示原句,不硬标)。
+test("fallback grammar: every point resolves to a real article sentence with a highlight, except the two vowel-contraction cases", () => {
+  const NO_HIGHLIGHT = new Set(["-아/어지다", "-(아/어/여)야 하다"]);
+  for (const art of fallbackArticles) {
+    for (const point of art.grammar) {
+      const d = newsGrammarDetail(point, art, newsDetail(art));
+      assert.ok(d.articleEx, `${art.id} ${point.pattern} has an article sentence`);
+      assert.ok(art.lines.some((line) => line.text === d.articleEx.text), `${art.id} ${point.pattern} sentence is real`);
+      if (NO_HIGHLIGHT.has(point.pattern)) {
+        assert.ok(d.articleEx.at < 0 || d.articleEx.length === 0, `${art.id} ${point.pattern} honestly has no highlight`);
+      } else {
+        assert.ok(d.articleEx.at >= 0 && d.articleEx.length > 0, `${art.id} ${point.pattern} has a highlight span`);
+        const marked = d.articleEx.text.slice(d.articleEx.at, d.articleEx.at + d.articleEx.length);
+        assert.ok(marked.length >= 1, `${art.id} ${point.pattern} highlighted surface non-empty`);
+      }
+      assert.ok(d.examples.length >= 1, `${art.id} ${point.pattern} has other examples`);
+    }
+  }
+});
+
+// ---- v2 渲染:语法只列清单,点开看详情 ----
+test("news article grammar: collapsed list shows only the forms, no note or examples; clicking opens the detail", () => {
+  const art = fallbackArticles[0];
+  ui.news = { date: FALLBACK_DATE, source: "fallback", articles: fallbackArticles };
+  ui.newsDetail = {};
+  const detail = newsDetail(art);
+  // 没点开:列表里只有语法形式,讲解和例句都不出现。
+  let html = render(route(`#/news/${art.id}`));
+  const grammarAt = html.indexOf("本文语法");
+  const grammarHtml = html.slice(grammarAt);
+  for (const point of art.grammar) assert.ok(grammarHtml.includes(point.pattern), point.pattern);
+  assert.match(grammarHtml, /data-act="news-grammar-open"/);
+  assert.doesNotMatch(grammarHtml, /story-grammar-ex/, "no examples visible in the collapsed list");
+  for (const point of art.grammar) assert.ok(!grammarHtml.includes(point.note), `${point.pattern} note hidden until opened`);
+  // 点开第 0 个:详情里有讲解、带高光的文中原句、其他例句。
+  detail.grammarOpen = 0;
+  html = render(route(`#/news/${art.id}`));
+  const point = art.grammar[0];
+  assert.ok(html.includes(point.note), "detail shows the explanation");
+  const d = newsGrammarDetail(point, art, detail);
+  assert.ok(html.includes("文章里就是这么用的"), "detail shows the article-usage section");
+  assert.match(html, /grammar-ex-hl/, "article sentence has a highlight");
+  assert.ok(html.includes("再多看几个例子"), "detail shows other examples");
+  assert.ok(d.examples.every((ex) => html.includes(ex.text)), "other examples shown");
+  // 再点一次(关掉):详情消失,列表还在。
+  detail.grammarOpen = -1;
+  html = render(route(`#/news/${art.id}`));
+  assert.doesNotMatch(html, /文章里就是这么用的/);
+  assert.ok(html.includes(point.pattern), "list still shows the form");
+});
+
+test("news article grammar: the two no-highlight points still show the sentence, just without a highlight", () => {
+  const art = fallbackArticles[0];
+  ui.news = { date: FALLBACK_DATE, source: "fallback", articles: fallbackArticles };
+  ui.newsDetail = {};
+  const detail = newsDetail(art);
+  const idx = art.grammar.findIndex((point) => point.pattern === "-아/어지다");
+  assert.ok(idx >= 0, "-아/어지다 exists in article A");
+  detail.grammarOpen = idx;
+  const html = render(route(`#/news/${art.id}`));
+  const d = newsGrammarDetail(art.grammar[idx], art, detail);
+  assert.ok(d.articleEx, "sentence present");
+  assert.ok(html.includes(d.articleEx.text.slice(0, 20)), "sentence shown in the detail");
+  assert.doesNotMatch(html, /grammar-ex-hl/, "no fake highlight for this point");
 });
 
 // ---- Rendering: home adds the section, existing content stays; English side has no news ----
