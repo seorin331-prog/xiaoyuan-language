@@ -300,7 +300,7 @@ const JAMO_JUNG = Array.from({ length: 21 }, (_, i) => String.fromCharCode(0x116
 const JAMO_JONG = Array.from({ length: 28 }, (_, i) => (i === 0 ? "" : String.fromCharCode(0x11a7 + i)));
 
 // Decompose a string into its jamo sequence; non-Hangul chars pass through.
-function toJamo(str) {
+export function toJamo(str) {
   return [...str].map((ch) => {
     const d = hangulParts(ch);
     return d ? JAMO_CHO[d.cho] + JAMO_JUNG[d.jung] + JAMO_JONG[d.jong] : ch;
@@ -319,6 +319,9 @@ const STORY_VERB_ENDINGS = [
     "아서", "어서", "여서", "네요", "죠", "요", "네", "니", "게",
     "도록", "려고", "자", "세요", "십시오",
     "지만", "거나", "든지", "면서", "다가", "부터", "까지", "도", "만", "은데",
+    // -아/어야(피해야 한다, 가야 한다):하+어缩成 해,词尾只剩 야,
+    // 不加它这类“必须”形就匹配不上(2026-12-07 今日热点 피하다)。
+    "야", "아야", "어야", "여야",
   ].map((text) => verbEnding(text)),
   verbEnding("은", 1), verbEnding("을", 1), // 은/을 need a consonant-final stem
   // ㅂ/습 family: the ㅂ is the jongseong of the fused syllable (합/습),
@@ -340,7 +343,7 @@ const STORY_PARTICLES = new Set([
 
 // Jungseong indices (U+1161 base, verified against real syllables):
 // ㅜ=13, ㅝ=14, ㅡ=18, ㅏ=0, ㅓ=4, ㅗ=8.
-function koreanStemVariants(stem) {
+export function koreanStemVariants(stem) {
   const variants = new Set([stem]);
   const last = stem[stem.length - 1];
   const d = hangulParts(last);
