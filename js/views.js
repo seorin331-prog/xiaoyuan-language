@@ -11,6 +11,7 @@ import { DAILY_OPTIONS, buildChoices, ensurePlan, learnBatch, meaningPool, pickR
 import { findStoredWord, hasWord, lessonProgress, state } from "./store.js";
 import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
+import { fetchNews, formatEtymology, getNewsArticle, newsDetail, newsLearn, newsPiece } from "./news.js";
 import { renderGrammarGuide } from "./api.js";
 import { linkify, longestWord } from "./util.js";
 import { highlightEnding, matchDialogueLines } from "./grammar-match.js";
@@ -29,6 +30,7 @@ export function render(route) {
   if (name === "favorites") return favorites();
   if (name === "learn") return learnPage(a);
   if (name === "story") return storyPage();
+  if (name === "news") return a ? newsArticle(a) : newsList();
   if (name === "hangul") return hangul();
   if (name === "diary") return diary(a, b);
   if (name === "wordbook") return a ? wordbookDetail(a) : wordbookList();
@@ -85,6 +87,7 @@ function home() {
     <h1 class="title">${ko ? "早上好，小源" : "今天想听点什么？"}</h1>
     <p class="sub">${ko ? "跟着小源在澄桥生活 90 天，每天学会一句能用的话。" : "从你感兴趣的内容出发，听懂一句，再把它练会。"}</p></div><div class="greet-avatar">${xiaoyuan(face)}</div></header>
     ${ko ? `<section class="card today-diary"><div class="today-diary-copy"><span class="pill">今日日记 · 第 ${dayNo} 天 · 约 ${day.minutes} 分钟</span><h2>${esc(day.title)}</h2><p>${esc(day.scene)}</p><p class="muted">TOPIK ${day.level} 级</p></div><a class="primary" href="#/diary/${dayNo}/0">开始今天的旅程 →</a></section>` : `<section class="hero"><div class="hero-copy"><span class="pill">今日精听 · LS100 四步</span><h2>${lesson.title} · ${lesson.cefr}</h2><p>先看转录，再分段练习，最后用自己的话复述出来。使用原创示例，或导入自己的真实材料。</p><a class="primary hero-cta" href="${href}">${action}</a></div><div class="hero-art">${scene("cup", dayNo)}</div></section>`}
+    ${ko ? newsHomeSection() : ""}
     ${todayTaskCard()}
     <div class="section-head"><h3>学习进度</h3><span class="pill">${ko ? `${doneDays}/90 天已完成` : `${englishDone}/${catalog.lessons.length} 段已完成`}</span></div>
     <div class="stats grid"><div class="stat"><div class="stat-icon">◷</div><div><small>学习分钟</small><b>${Math.round(state.stats.studyMs / 60000)}</b></div></div><div class="stat"><div class="stat-icon">✦</div><div><small>已收词句</small><b>${words().length + state.sentences.filter((item) => item.lang === lang()).length}</b></div></div><div class="stat"><div class="stat-icon">♧</div><div><small>连续打卡 · 本周</small><b>${pulse.streak} 天 · ${pulse.week}/7</b></div></div></div>
@@ -155,7 +158,7 @@ function study() {
   const favCount = Object.keys(state.listenFavs || {}).filter((k) => state.listenFavs[k]).length;
   const favStatus = favCount ? `已收藏 ${favCount} 句` : "还没有收藏";
   const items = ko
-    ? [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
+    ? [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["hangul", "40音", "#/hangul", "21 个元音、19 个辅音", "认读 · 听辨"], ["diary", "日记地图", "#/diary", "90 天六步，按顺序解锁", `${doneDays}/90 天`], ["news", "今日热点", "#/news", "每天 3 篇 Naver 热点新闻，精读 + TOPIK 背词", "每天更新"], ["shop", "词汇商店", "#/shop", "教材、场景词包", "按天解锁"], ["grammar", "语法库", "#/grammar", "基础句型、例句、练习", "跟着日记打开"], ["cafe", "咖啡馆", "#/cafe", "原创生活情境", `${catalog.scenes.length} 个场景`], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["radio", "小源电台", "#/radio", "原创访谈，逐句精听", `${catalog.radios.length} 段`], ["reading", "书店阅读", "#/reading", "短文和样题", "TOPIK 入门"], ["practice", "综合练习", "#/practice", "听、说、写、打字", "今天的词"], ["wordbook", "单词本", "#/wordbook", "TOPIK 初级 · 中级 · 高级", "5,708 词 · 3 本"], ["import", "导入资料", "#/import", "本地文件，生成练习", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"]]
     : [["plan", "我的单词", "#/words/books", "选词书、定每天新词量，翻卡片背词", "随时复习"], ["review", "我的收藏", "#/favorites", "精听和日记里收藏的句子", favStatus], ["library", "听力内容库", "#/library", "原创 A1—B1 材料", `${catalog.lessons.length} 段`], ["import", "导入资料", "#/import", "音频、视频、文本", "留在这台设备"], ["articles", "文章库", "#/articles", "VOA、BBC、TED、维基百科，自己挑文章来学", "粘链接抓正文"], ["cup", "LS100 练习", "#/library", "盲听、精听、跟读", "从一段开始"], ["story", "自选词汇生成文章", "#/story", "选类型，朗读，目标词高亮", "免费生成"], ["passive", "熏听单", "#/passive", "连续播放", "单独计时"], ["drama", "剧集精听", "#/drama", "情景喜剧到职场", `${catalog.dramas.filter((item) => item.lang === "en").length} 段`], ["podcast", "播客精听", "#/podcast", "只练一小段", "短材料"], ["wordbook", "单词本", "#/wordbook", "雅思 / 考研 / 牛津 / 柯林斯", "14,941 词 · 4 本"]];
   return `<div class="eyebrow">LEARNING MODULES</div><h1 class="page-title">学习模块</h1><p class="page-desc">先把第一版闭环学扎实，更多内容从这里进入。</p><div class="modules">${items.map(([kind, title, href, copy, status]) => `<a class="card module" href="${href}">${artCopy(kind, 0, title, copy, status)}</a>`).join("")}</div>`;
 }
@@ -166,6 +169,11 @@ function study() {
 function favPiece(id) {
   const found = pieceById(id) || state.imports.find((item) => item.id === id);
   if (found) return { ...found, lang: found.lang || "en", lines: state.edits[id] || found.lines || [] };
+  const newsMatch = /^news-(.+)$/.exec(id || "");
+  if (newsMatch) {
+    const art = getNewsArticle(newsMatch[1]);
+    if (art) return newsPiece(art);
+  }
   const dayMatch = /^day-(\d+)$/.exec(id || "");
   if (dayMatch) {
     const day = catalog.diary[Number(dayMatch[1]) - 1];
@@ -376,6 +384,108 @@ function storyExtras(story) {
       ? points.map((point) => `<div class="story-grammar-point"><b>${esc(point.pattern)}</b><p>${esc(point.note)}</p></div>`).join("")
       : `<p class="muted">正在整理语法…</p>`;
   return `${zhBlock}<article class="card story-grammar" id="storyGrammar"><h2>本文语法</h2>${grammar}</article>`;
+}
+
+// ---- 今日热点 ------------------------------------------------------------
+// 新闻取好后重画一次(只在还在同一页时)。Node 测试里没有 location
+// 和 window,直接跳过,不报错。
+function redrawNews(hash) {
+  if (typeof location === "undefined" || typeof window === "undefined") return;
+  const current = location.hash || "";
+  if (current === hash || (hash === "#/" && current === "")) window.dispatchEvent(new Event("hashchange"));
+}
+
+// 首页(韩语):在今日日记下面加一栏,只加不改,首页原来的内容一字不动。
+// 第一次打开首页就去取新闻,取好后重画一次,这一栏就出来了。
+function newsHomeSection() {
+  const data = ui.news;
+  if (!data) {
+    fetchNews().then(() => redrawNews("#/"));
+    return `<div class="section-head"><h3>今日热点</h3><span class="pill">Naver 热点新闻</span></div><div class="card"><p class="muted">正在打开今天的热点新闻…</p></div>`;
+  }
+  const articles = data.articles || [];
+  if (!articles.length) return "";
+  return `<div class="section-head"><h3>今日热点</h3><span class="pill">${esc(data.date || "")} · Naver</span></div><div class="modules">${articles.map((art) => `<a class="card module" href="#/news/${esc(art.id)}">${artCopy("news", 0, art.title, `${art.level || ""} · ${art.date || ""}`, art.source || "Naver")}</a>`).join("")}</div>`;
+}
+
+function newsList() {
+  const data = ui.news;
+  if (!data) {
+    fetchNews().then(() => redrawNews("#/news"));
+    return page("学习模块", "今日热点", `<p class="page-desc">每天 3 篇 Naver 热点新闻：读真新闻，背 TOPIK 词。</p><p class="muted">正在打开今天的热点新闻…</p>`);
+  }
+  const articles = data.articles || [];
+  const note = data.source === "fallback" ? "今天还没拉到新新闻，先看这几篇（Naver 真实文章）。" : "来自 Naver，今天的热点。";
+  return page("学习模块", "今日热点", `<p class="page-desc">${esc(note)}点一篇进去精读：点词查意思，整篇有中文翻译和语法讲解，最后翻卡片背今天的 TOPIK 词。</p><div class="modules">${articles.map((art) => `<a class="card module" href="#/news/${esc(art.id)}">${artCopy("news", 0, art.title, `${art.level || ""} · ${art.date || ""}`, art.source || "Naver")}</a>`).join("")}</div>`);
+}
+
+// 文章页,顺序固定:韩文正文(点词查词、点句朗读、收藏句子)→整篇
+// 中文翻译在文章下面→本文语法→TOPIK 翻卡片。翻译和语法是现场生成
+// 的,先占位,后台补好重画(见 dispatch.js 的 fillNewsZh/fillNewsGrammar)。
+function newsArticle(id) {
+  const art = getNewsArticle(id);
+  if (!art) {
+    if (!ui.news) {
+      fetchNews().then(() => redrawNews(`#/news/${id}`));
+      return page("学习模块", "今日热点", `<p class="muted">正在打开这篇新闻…</p>`);
+    }
+    return page("学习模块", "没有这篇新闻", `<p>可能已经被新文章换掉了。</p><p><a href="#/news">回今日热点</a></p>`);
+  }
+  const detail = newsDetail(art);
+  const piece = newsPiece(art);
+  const lines = art.lines || [];
+  const favs = state.listenFavs || {};
+  return `<div class="eyebrow">今日热点 · NAVER · ${esc(art.date || "")}</div><h1 class="page-title">${esc(art.title)}</h1>
+  <p class="page-desc"><span class="pill">${esc(art.level || "TOPIK 3")}</span> <a href="${esc(art.url)}" target="_blank" rel="noreferrer">在 Naver 上看原文 ↗</a></p>
+  ${art.bodyMissing ? `<p class="warn">正文没取到，先看摘要，全文去 Naver 看。</p>` : ""}
+  <div class="bar"><button type="button" class="primary" data-act="news-read">🔊 朗读全文</button><button type="button" class="secondary" data-act="stop">■ 停止</button><a class="ghost" href="#/news">← 回今日热点</a></div>
+  <section class="card news-body">${lines.map((line, index) => {
+    const fav = favs[lineKey(piece.id, index)];
+    return `<article class="line ${ui.index === index ? "on" : ""}" data-i="${index}" data-act="play-line" title="点一下就读这句"><p class="src">${linkify(line.text || "", "ko", { sentence: line.text || "", zh: line.zh || "" })}</p><div class="bar"><button type="button" class="secondary" data-act="explain" data-i="${index}">✦ 讲解</button><button type="button" data-act="fav-line" data-id="${esc(piece.id)}" data-line="${index}" aria-pressed="${fav ? "true" : "false"}">${fav ? "★ 已收藏" : "☆ 收藏"}</button></div></article>`;
+  }).join("")}</section>
+  ${newsExtras(art, detail)}
+  ${newsFlipCard(art, detail)}`;
+}
+
+// 新闻的附加块,和生成文章那套一个顺序:整篇中文翻译在文章下面,
+// 再加本文语法(最多 8 个点,每点 1–2 句讲解 + 1–2 个例句)。
+function newsExtras(art, detail) {
+  const zhLines = (detail.zh || "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const zh = detail.zhState === "failed"
+    ? `<p><button type="button" class="secondary" data-act="news-retry-zh">翻译没取到，点一下重试</button></p>`
+    : zhLines.length
+      ? zhLines.map((line, i) => (i === 0 ? `<p><b>${esc(line)}</b></p>` : `<p>${esc(line)}</p>`)).join("")
+      : `<p class="muted">正在翻译…</p>`;
+  const zhBlock = `<article class="card story-zh" id="newsZh"><h2>中文翻译</h2>${zh}</article>`;
+  const points = detail.grammar || [];
+  const grammar = detail.grammarState === "failed"
+    ? `<p><button type="button" class="secondary" data-act="news-retry-grammar">语法没取到，点一下重试</button></p>`
+    : points.length
+      ? points.map((point) => `<div class="story-grammar-point"><b>${esc(point.pattern)}</b><p>${esc(point.note)}</p>${(point.examples || []).map((ex) => `<p class="story-grammar-ex">“${esc(ex.text)}”${ex.zh ? ` · ${esc(ex.zh)}` : ""}</p>`).join("")}</div>`).join("")
+      : `<p class="muted">正在整理语法…</p>`;
+  return `${zhBlock}<article class="card story-grammar" id="newsGrammar"><h2>本文语法</h2>${grammar}</article>`;
+}
+
+// 新闻的 TOPIK 翻卡片:和我的单词的翻卡片一个模型(认识/模糊/
+// 不认识 三档打分,不熟的再来一轮),只是不走背词计划、不打卡。
+// 卡片背面多一行词源:外来语标英语,汉字词标汉字,固有词标固有词。
+function newsFlipCard(art, detail) {
+  const session = newsLearn(art);
+  if (!session.total) return "";
+  if (session.done) {
+    return `<section class="card"><h2>今天的词</h2><p>这篇文章的 ${session.total} 个重点词都认识了 ✓</p><p class="sub">不认识和模糊的词都记在生词本里了，复习的时候再练一遍。</p><div class="bar"><button type="button" class="primary" data-act="news-learn-again">再背一轮</button><a class="secondary" href="#/review">去复习 →</a></div></section>`;
+  }
+  const item = session.items[session.i];
+  const known = Object.values(session.grades).filter((grade) => grade === 2).length;
+  const ety = formatEtymology(item.ety || state.newsEtymology[item.word]);
+  const front = `<div class="vocab-card-front"><small>先在心里想一遍意思</small><b>${esc(item.word)}</b><button type="button" class="secondary" data-act="say-word" data-text="${esc(item.word)}" data-lang="ko">🔊 听发音</button><small>轻触卡片，翻看词义</small></div>`;
+  const back = `<div class="vocab-card-back"><b>${esc(item.word)}</b><p>${esc(item.zh)}</p>${ety ? `<small>${esc(ety)}</small>` : ""}${item.example ? `<small>“${esc(item.example)}”${item.exampleZh ? ` · ${esc(item.exampleZh)}` : ""}</small>` : ""}<button type="button" class="secondary" data-act="word" data-word="${esc(item.word)}" data-lang="ko" data-sentence="${esc(item.example || "")}" data-zh="${esc(item.exampleZh || "")}">✦ 让小源再讲细一点</button></div>`;
+  return `<section class="card"><h2>今天的词 · TOPIK 翻卡片</h2><div class="vocab-swipe" data-learn-swipe><div class="vocab-swipe-top"><span class="pill">第 ${session.i + 1} / ${session.total} 张 · 第 ${session.round} 轮</span><span>已认识 ${known} / ${session.total}</span></div>
+    <article class="vocab-study-card" data-act="news-flip">${session.flipped ? back : front}</article>
+    <div class="vocab-swipe-controls learn-controls"><button type="button" class="secondary" data-act="news-move" data-dir="-1" ${session.i === 0 ? "disabled" : ""}>← 上一个</button>
+    ${session.flipped ? `<button type="button" class="primary" data-act="news-grade" data-grade="2">认识</button><button type="button" class="secondary" data-act="news-grade" data-grade="1">模糊</button><button type="button" class="secondary" data-act="news-grade" data-grade="0">不认识</button>` : `<button type="button" class="primary" data-act="news-flip">翻面看意思</button>`}
+    <button type="button" class="secondary" data-act="news-move" data-dir="1" ${session.i === session.items.length - 1 ? "disabled" : ""}>下一个 →</button></div>
+    <p class="vocab-swipe-hint">不认识和模糊的会再来一轮，直到全部认识。背完的词会进生词本。</p></div></section>`;
 }
 
 function hangul() {
