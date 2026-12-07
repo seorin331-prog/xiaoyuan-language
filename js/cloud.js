@@ -284,6 +284,8 @@ export function mergeRecords(localRaw, cloudRaw) {
     at: Math.max(a.at || 0, b.at || 0),
   }));
   out.listenExplain = unionMap(local.listenExplain, cloud.listenExplain, (a) => a);
+  // 今日热点词源:按词缓存的 AI 生成结果,本地优先(和 listenExplain 同款)。
+  out.newsEtymology = unionMap(local.newsEtymology, cloud.newsEtymology, (a) => a);
   out.listenPhrases = unionMap(local.listenPhrases, cloud.listenPhrases, (a, b) => {
     const merged = {};
     for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
