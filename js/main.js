@@ -1,6 +1,6 @@
 import { idbGet } from "./idb.js";
 import { setQuotaHandler, stopAudio } from "./audio.js";
-import { applyWordFilters, dispatch, onChange, onGrammarInput, setRenderer, syncListenTime, updateBackFab } from "./dispatch.js";
+import { applyWordFilters, dispatch, ensureNewsExtras, onChange, onGrammarInput, setRenderer, syncListenTime, updateBackFab } from "./dispatch.js";
 import { openQuota, closeSheet, ensureGrammarGuides } from "./sheets.js";
 import { save, state } from "./store.js";
 import { initCloud, onCloudChange } from "./cloud.js";
@@ -37,6 +37,7 @@ function crumb(name) {
     library: "英语听力内容库",
     import: "导入资料",
     listen: "学习播放器",
+    news: "今日热点",
     story: "词汇生成文章",
     cafe: "AI口语练习",
     drama: "剧集精听",
@@ -177,6 +178,12 @@ async function hydrate() {
   ensureGrammarGuides();
   // 听力页:后台补齐这一段的分段和预习词,补好了就重画一次。
   if (await ensureListenFlow()) draw();
+  // 今日热点文章页:后台补整篇中文翻译和本文语法(备用文章自带,
+  // 运行时拉到的新文章现场生成),补好后 fill 里自己重画。
+  {
+    const newsParts = route().parts;
+    if (newsParts[0] === "news" && newsParts[1]) ensureNewsExtras(newsParts[1]);
+  }
   // 翻译补失败了:这一页还开着的话,20 秒后自动再补一次(只补一次)。
   scheduleTranslationRetry();
   // 词组画线 AI 没取到:这一页还开着的话,20 秒后自动再试一次(只试一次)。
@@ -285,7 +292,7 @@ initCloud();
 setInterval(() => {
   if (document.hidden) return;
   const name = route().parts[0] || "";
-  if (["diary", "listen", "hangul", "review", "practice", "cafe", "radio", "podcast", "drama", "grammar", "reading", "shop", "story", "learn"].includes(name)) {
+  if (["diary", "listen", "hangul", "review", "practice", "cafe", "radio", "podcast", "drama", "grammar", "reading", "shop", "story", "learn", "news"].includes(name)) {
     state.stats.studyMs += 15000;
     save();
   }
