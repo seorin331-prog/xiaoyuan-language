@@ -11,7 +11,7 @@ import { DAILY_OPTIONS, buildChoices, ensurePlan, learnBatch, meaningPool, pickR
 import { findStoredWord, hasWord, lessonProgress, state } from "./store.js";
 import { syncStatusText } from "./cloud.js";
 import { mapStoryLevel, storyLevels } from "./story.js";
-import { fetchNews, formatEtymology, getNewsArticle, newsDetail, newsLearn, newsPiece } from "./news.js";
+import { fetchNews, formatEtymology, getNewsArticle, newsDetail, newsGrammarDetail, newsLearn, newsPiece } from "./news.js";
 import { renderGrammarGuide } from "./api.js";
 import { linkify, longestWord } from "./util.js";
 import { highlightEnding, matchDialogueLines } from "./grammar-match.js";
@@ -463,7 +463,8 @@ function newsArticle(id) {
 }
 
 // 新闻的附加块,和生成文章那套一个顺序:整篇中文翻译在文章下面,
-// 再加本文语法(最多 8 个点,每点 1–2 句讲解 + 1–2 个例句)。
+// 再加本文语法。语法只列清单(最多 8 个语法形式),点开一个才看
+// 详情:AI 讲解的文章内用法、带高光的文中原句、其他例句。
 function newsExtras(art, detail) {
   const zhLines = (detail.zh || "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
   const zh = detail.zhState === "failed"
@@ -476,9 +477,25 @@ function newsExtras(art, detail) {
   const grammar = detail.grammarState === "failed"
     ? `<p><button type="button" class="secondary" data-act="news-retry-grammar">语法没取到，点一下重试</button></p>`
     : points.length
-      ? points.map((point) => `<div class="story-grammar-point"><b>${esc(point.pattern)}</b><p>${esc(point.note)}</p>${(point.examples || []).map((ex) => `<p class="story-grammar-ex">“${esc(ex.text)}”${ex.zh ? ` · ${esc(ex.zh)}` : ""}</p>`).join("")}</div>`).join("")
+      ? `<div class="news-grammar-list">${points.map((point, i) => {
+        const open = detail.grammarOpen === i;
+        const d = open ? newsGrammarDetail(point, art, detail) : null;
+        return `<div class="news-grammar-item${open ? " open" : ""}"><button type="button" class="news-grammar-head" data-act="news-grammar-open" data-i="${i}" aria-expanded="${open ? "true" : "false"}"><b>${esc(point.pattern)}</b><span class="news-grammar-arrow">${open ? "▴" : "▾"}</span></button>${open && d ? newsGrammarDetailHtml(d) : ""}</div>`;
+      }).join("")}</div>`
       : `<p class="muted">正在整理语法…</p>`;
   return `${zhBlock}<article class="card story-grammar" id="newsGrammar"><h2>本文语法</h2>${grammar}</article>`;
+}
+
+// 语法详情:讲解(这语法在文章里怎么用)+带高光的文中原句+其他例句。
+// 原句定位不到高亮时只显示原句,不硬标。
+function newsGrammarDetailHtml(d) {
+  const articleHtml = d.articleEx
+    ? `<h3>✦ 文章里就是这么用的</h3><div class="news-grammar-article"><p>${d.articleEx.at >= 0 && d.articleEx.length > 0 ? highlightEnding(d.articleEx.text, d.articleEx) : esc(d.articleEx.text)}</p>${d.articleEx.zh ? `<p class="muted">${esc(d.articleEx.zh)}</p>` : ""}</div>`
+    : "";
+  const examplesHtml = d.examples.length
+    ? `<h3>✦ 再多看几个例子</h3>${d.examples.map((ex) => `<p class="story-grammar-ex">“${esc(ex.text)}”${ex.zh ? ` · ${esc(ex.zh)}` : ""}</p>`).join("")}`
+    : "";
+  return `<div class="news-grammar-detail"><p>${esc(d.note)}</p>${articleHtml}${examplesHtml}</div>`;
 }
 
 // 新闻的 TOPIK 翻卡片:和我的单词的翻卡片一个模型(认识/模糊/
