@@ -17,6 +17,7 @@ import { buildChoices, ensurePlan, filterWordList, meaningPool, nextLearnRound, 
 import { ensureSentenceDetail, getSegments, lineKey, nextPracticeStep, resegmentListen, retellPrompt, retryTranslations, segStepsOf, sentenceAskPrompt, startRecording } from "./listen-flow.js";
 import { buildVocabPdf } from "./pdf.js";
 import { storyPrompt, storyTranslatePrompt, storyGrammarPrompt, parseStoryGrammar } from "./story.js";
+import { getNewsArticle, newsDetail, newsGrammarPrompt, newsLearn, newsPiece, parseNewsGrammar } from "./news.js";
 import { highlightStory } from "./util.js";
 import { dayKey, download, esc, fmtTime, parseTranscript, toSrt, toTxt, toast, uid, wordIndexAt } from "./util.js";
 
@@ -337,6 +338,24 @@ async function run(act, el) {
   if (act === "read-story") return readStory();
   if (act === "story-retry-zh") return fillStoryZh(ui.story);
   if (act === "story-retry-grammar") return fillStoryGrammar(ui.story);
+  if (act === "news-read") return newsRead();
+  if (act === "news-retry-zh") { const art = currentNewsArticle(); if (art) newsDetail(art).zhState = "idle"; return fillNewsZh(art); }
+  if (act === "news-retry-grammar") { const art = currentNewsArticle(); if (art) newsDetail(art).grammarState = "idle"; return fillNewsGrammar(art); }
+  if (act === "news-flip") { const s = currentNewsLearn(); if (s) s.flipped = !s.flipped; return render(); }
+  if (act === "news-move") {
+    const s = currentNewsLearn();
+    if (s) {
+      s.i = Math.max(0, Math.min(s.items.length - 1, s.i + Number(el.dataset.dir || 1)));
+      s.flipped = false;
+    }
+    return render();
+  }
+  if (act === "news-grade") return gradeNewsLearn(Number(el.dataset.grade));
+  if (act === "news-learn-again") {
+    const s = currentNewsLearn();
+    if (s) { s.items = (currentNewsArticle()?.words || []).map((w) => ({ ...w })); s.i = 0; s.flipped = false; s.grades = {}; s.done = false; s.round = 1; }
+    return render();
+  }
   if (act === "flip-vocab") { ui.flipped = !ui.flipped; return render(); }
   if (act === "vocab-move") {
     ui.vocabIndex = Math.max(0, ui.vocabIndex + Number(el.dataset.dir || 1));
@@ -411,6 +430,118 @@ async function fillStoryGrammar(story) {
     story.grammarState = "failed";
   }
   render();
+}
+
+// --- 今日热点 ---------------------------------------------------------------
+// 文章页现在打开的文章(从 #/news/:id 读),和它的背词会话。不是新闻页
+// 就返回 null,动作直接没效果,不报错。
+function currentNewsArticle() {
+  const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+  if (parts[0] !== "news" || !parts[1]) return null;
+  return getNewsArticle(parts[1]);
+}
+
+function currentNewsLearn() {
+  const art = currentNewsArticle();
+  if (!art) return null;
+  return newsLearn(art);
+}
+
+// 朗读全文:从第一句开始连着读到最后,和转录页的连读一个做法。
+async function newsRead() {
+  const art = currentNewsArticle();
+  if (!art?.lines?.length) return;
+  ui.index = 0;
+  highlight(0);
+  await speakSequence(art.lines.map((line) => line.text), "ko", ui.rate, highlight);
+}
+
+// 背词打分:和我的单词的 gradeLearn 一个模型(认识进生词本,眼熟;
+// 模糊/不认识再来一轮),只是不走背词计划、不打卡。打完一轮还有
+// 不熟的词就再来一轮,全部认识就收尾。
+function gradeNewsLearn(grade) {
+  const art = currentNewsArticle();
+  const session = art ? newsLearn(art) : null;
+  if (!session) return render();
+  const item = session.items[session.i];
+  if (!item) return render();
+  session.grades[item.word] = grade;
+  recordLearnWord(item, "ko", item.bookId || "topik-3", grade);
+  const next = session.items.findIndex((entry) => session.grades[entry.word] === undefined);
+  if (next >= 0) {
+    session.i = next;
+    session.flipped = false;
+    return render();
+  }
+  const remaining = nextLearnRound(session.items, session.grades);
+  if (remaining.length) {
+    session.items = remaining;
+    session.i = 0;
+    session.flipped = false;
+    session.round += 1;
+    toast(`还有 ${remaining.length} 个词不熟，再来一轮`);
+    return render();
+  }
+  session.done = true;
+  toast("这篇文章的词都认识了 ✓");
+  render();
+}
+
+// 翻译和语法在后台补:文章先出来,补好了再重画,不要等它们。
+// 备用文章自带翻译和语法,state 是 done,这里直接跳过。补的时候
+// 认对象:用户已经跳去另一篇文章,旧的补好也不写进来。
+async function fillNewsZh(article) {
+  if (!article?.lines?.length) return;
+  const detail = newsDetail(article);
+  if (detail.zhState !== "idle") return;
+  detail.zhState = "working";
+  render();
+  try {
+    const text = [article.title, ...article.lines.map((line) => line.text)].join("\n");
+    const answer = await askAI(storyTranslatePrompt("ko", text), 1200);
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.zh = String(answer || "").trim();
+    detail.zhState = detail.zh ? "done" : "failed";
+  } catch {
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.zhState = "failed";
+  }
+  render();
+}
+
+async function fillNewsGrammar(article) {
+  if (!article?.lines?.length) return;
+  const detail = newsDetail(article);
+  if (detail.grammarState !== "idle") return;
+  detail.grammarState = "working";
+  render();
+  try {
+    const text = [article.title, ...article.lines.map((line) => line.text)].join("\n");
+    const answer = await askAI(newsGrammarPrompt(text), 1100);
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.grammar = parseNewsGrammar(answer);
+    detail.grammarState = detail.grammar.length ? "done" : "failed";
+  } catch {
+    if (ui.newsDetail[article.id] !== detail) return;
+    detail.grammarState = "failed";
+  }
+  render();
+}
+
+// 文章页打开后(main.js 的 hydrate 里调):缺翻译或语法就后台补,
+// 补好返回 true(调用方重画)。备用文章自带,直接返回 false。
+export async function ensureNewsExtras(articleId) {
+  const article = getNewsArticle(articleId);
+  if (!article) return false;
+  const detail = newsDetail(article);
+  const needZh = detail.zhState === "idle";
+  const needGrammar = detail.grammarState === "idle";
+  if (!needZh && !needGrammar) return false;
+  await Promise.all([
+    needZh ? fillNewsZh(article) : Promise.resolve(),
+    needGrammar ? fillNewsGrammar(article) : Promise.resolve(),
+  ]);
+  return true;
 }
 
 function readStory() {
@@ -903,6 +1034,10 @@ function answerTyped(word) {
 function currentPiece() {
   const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
   if (parts[0] === "listen") return loadPiece(parts[1]);
+  if (parts[0] === "news") {
+    const art = getNewsArticle(parts[1]);
+    if (art) return newsPiece(art);
+  }
   if (parts[0] === "diary") {
     const day = catalog.diary[Number(parts[1]) - 1];
     if (!day) return null;
@@ -914,6 +1049,13 @@ function currentPiece() {
 function loadPiece(id) {
   const piece = pieceById(id) || state.imports.find((item) => item.id === id);
   if (piece) return { ...piece, lang: piece.lang || "en", lines: state.edits[id] || piece.lines || [] };
+  // 今日热点文章(id `news-<文章id>`):正文在新闻列表/备用文件里,
+  // 不是课文也不是导入文件。句子底页、收藏都从这里解文章。
+  const newsMatch = /^news-(.+)$/.exec(id || "");
+  if (newsMatch) {
+    const art = getNewsArticle(newsMatch[1]);
+    if (art) return newsPiece(art);
+  }
   // Diary dialogue "pieces" (id `day-N`) live in catalog.diary, not in the
   // lesson catalog or imports. The sentence sheet on a diary day resolves
   // its piece through here (e.g. favouriting a diary line), so resolve
