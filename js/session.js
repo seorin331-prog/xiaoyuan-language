@@ -36,6 +36,13 @@ export const ui = {
   // 生成文章:zh 是整篇中文翻译,grammar 是韩语才有的本文语法点
   // [{pattern, note}];zhState/grammarState 是 idle | working | done | failed。
   story: { text: "", words: [], lang: "", type: "日常故事", level: "", status: "", zh: "", zhState: "idle", grammar: [], grammarState: "idle" },
+  // 今日热点:news 是 /api/news 的整份结果 {date, source, articles},
+  // newsDetail 按文章 id 存运行时的翻译/语法/背词进度
+  // ({zh, zhState, grammar, grammarState, learn})。newsLoading 是
+  // 正在取的 promise,一个会话只取一次。
+  news: null,
+  newsLoading: null,
+  newsDetail: {},
   // Cloud login + sync (js/cloud.js): status is "logged-out" | "syncing" |
   // "synced" | "failed" | "offline". lastSyncAt is ms since epoch, 0 = never.
   cloud: { status: "logged-out", email: "", lastSyncAt: 0, message: "" },
