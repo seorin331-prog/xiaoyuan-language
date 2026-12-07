@@ -8,6 +8,7 @@
 import { apiUrl } from "./api.js";
 import { ui } from "./session.js";
 import { highlightStory, koreanStemVariants, toJamo } from "./util.js";
+import { findMatch, grammarEndings, highlightEnding } from "./grammar-match.js";
 import { fallbackArticles, FALLBACK_DATE } from "../content/news-fallback.js";
 
 // 本文语法:最多 8 个点(用户从 6 改成 8),每点 1–2 句讲解 + 1–2 个例句。
@@ -38,14 +39,19 @@ export function splitNewsSentences(text) {
   return out;
 }
 
-// 新闻正文的语法点(只韩语):只列文中真正出现的语法,每点 1–2 句讲解
-// + 1–2 个例句(优先用文中的原句)。一行一个点,严格格式,多余的不要。
+// 新闻正文的语法点(只韩语):只列文中真正出现的语法。讲解 1–2 句中文,
+// 说清这语法在这篇文章里是怎么用的(结合文中的意思);例句是文章以外
+// 的其他例句,不要用文中的原句。文中例句不由 AI 给,运行时从正文里
+// 找(见 findNewsGrammarLine),保证高亮的那句一定是原文。一行一个
+// 点,严格格式,多余的不要。
 export function newsGrammarPrompt(text) {
-  return `列出下面这篇韩语新闻里实际用到的主要语法点,最多 ${NEWS_MAX_GRAMMAR} 个。只列文中真正出现的语法,不要列文中没有的。每个点给 1–2 句中文讲解和 1–2 个例句,例句优先用文中的原句。严格按下面的格式返回,一行一个语法点,不要多余文字,不要 markdown,不要编号:\n语法点 | 讲解(1–2 句) | 例句1韩语 | 例句1中文 | 例句2韩语 | 例句2中文\n第二个例句可以没有,没有就只写 4 个字段。\n${text}`;
+  return `列出下面这篇韩语新闻里实际用到的主要语法点,最多 ${NEWS_MAX_GRAMMAR} 个。只列文中真正出现的语法,不要列文中没有的。每个点给 1–2 句中文讲解(说清这个语法在这篇文章里是怎么用的,结合文中的意思)和 1–2 个其他例句(文章以外的例句,不要用文中的原句)。严格按下面的格式返回,一行一个语法点,不要多余文字,不要 markdown,不要编号:\n语法点 | 讲解(1–2 句) | 其他例句1韩语 | 其他例句1中文 | 其他例句2韩语 | 其他例句2中文\n第二个例句可以没有,没有就只写 4 个字段。\n${text}`;
 }
 
-// 解析上面的格式:pattern | note | 例句韩语 | 例句中文(成对出现)。
-// 格式不对的行直接丢掉,宁可少一个点也不在页面上放垃圾;最多 8 个。
+// 解析上面的格式:pattern | note | 其他例句韩语 | 其他例句中文(成对
+// 出现)。格式不对的行直接丢掉,宁可少一个点也不在页面上放垃圾;
+// 最多 8 个。articleEx(文中原句)不在这里,由 fillNewsGrammar 在
+// 运行时从正文里找出来贴上(见 attachNewsGrammarArticleEx)。
 export function parseNewsGrammar(text) {
   const out = [];
   for (const raw of String(text || "").split(/\n+/)) {
@@ -63,10 +69,172 @@ export function parseNewsGrammar(text) {
     if (rest.length % 2 === 1 && rest[rest.length - 1]) {
       examples.push({ text: rest[rest.length - 1], zh: "" });
     }
-    out.push({ pattern, note, examples: examples.slice(0, 2) });
+    out.push({ pattern, note, articleEx: null, examples: examples.slice(0, 2) });
     if (out.length >= NEWS_MAX_GRAMMAR) break;
   }
   return out;
+}
+
+// 语法高亮:在文中的原句里找到这个语法形式的位置,返回 { at, length,
+// ending }。正文里的动词都是活用形,词典形结尾永远对不上,所以分
+// 三档找:1) 完整结尾(grammarEndings,最长的先试)+现在时/缩约变体;
+// 2) 去掉末尾词典形动词的核心(는 셈이다→는 셈, 다고 답하다→다고);
+// 3) 核心放宽边界(后面是动词活用开头 이/하/되 也算);多词核心实在
+// 找不到时,只高亮最后一个最具辨识度的词(도움이)。返回 null 表示
+// 这句里定位不到语法形式,不要硬标一个假高亮。
+function presentVariants(ending) {
+  if (!ending.endsWith("다") || ending.length < 2) return [];
+  const stem = ending.slice(0, -1);
+  return [stem + "ㄴ다", stem + "는다"];
+}
+
+// 이 + 았/었 的缩约:이었던→였던, 이었다→였다。았/었 开头的结尾也试
+// 缩约形,不然 3위였던 这种对不上。
+function contractedVariants(ending) {
+  if (ending.startsWith("았")) return [`였${ending.slice(1)}`];
+  if (ending.startsWith("었")) return [`였${ending.slice(1)}`];
+  return [];
+}
+
+const NEWS_VERB_SUFFIX = /(?:하다|되다|이다|있다|없다|가다|오다|주다|받다)$/;
+
+// 语法核心:去掉末尾的词典形动词。两种去法:只去动词后缀(는 셈이다
+// →는 셈),整词去掉(다고 답하다→다고, 답하다 是跟在后面的动词,
+// 不是语法本身)。返回去重后的核心结尾,最长的先试。
+function newsGrammarCores(pattern) {
+  const out = new Set();
+  for (const end of grammarEndings(pattern)) {
+    const coreA = end.replace(/\s*(?:하다|되다|이다|있다|없다|가다|오다)$/, "").trim();
+    if (coreA && coreA !== end && coreA.length >= 2) out.add(coreA);
+    const parts = end.split(/\s+/);
+    const last = parts[parts.length - 1] || "";
+    if (parts.length > 1 && NEWS_VERB_SUFFIX.test(last)) {
+      const coreB = parts.slice(0, -1).join(" ").trim();
+      if (coreB && coreB.length >= 2) out.add(coreB);
+    }
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+const NEWS_VERB_START = [toJamo("이"), toJamo("하"), toJamo("되")];
+
+// 核心结尾的边界放宽:后面可以是空格、句末、标点,也可以是动词活用
+// 开头(이/하/되 的活用形:이다、했다、됐다)。核心至少 2 个音节。
+function findNewsCore(text, core) {
+  if (!core || core.length < 2) return null;
+  let at = text.indexOf(core);
+  while (at !== -1) {
+    const next = text[at + core.length];
+    if (next === undefined || /\s/.test(next) || /[?.!…。,;]/.test(next)) return { at, length: core.length };
+    const nextJamo = toJamo(next);
+    if (NEWS_VERB_START.some((start) => nextJamo.startsWith(start))) return { at, length: core.length };
+    at = text.indexOf(core, at + 1);
+  }
+  return null;
+}
+
+export function newsGrammarHighlight(text, pattern) {
+  const clean = String(pattern || "").replace(/（[^）]*）/g, "").trim();
+  if (!clean || !text) return null;
+  for (const ending of grammarEndings(clean)) {
+    const m = findMatch(text, ending);
+    if (m) return { at: m.at, length: m.length, ending };
+    for (const variant of [...presentVariants(ending), ...contractedVariants(ending)]) {
+      const vm = findMatch(text, variant);
+      if (vm) return { at: vm.at, length: vm.length, ending: variant };
+    }
+  }
+  for (const core of newsGrammarCores(clean)) {
+    const m = findMatch(text, core);
+    if (m) return { at: m.at, length: m.length, ending: core };
+  }
+  for (const core of newsGrammarCores(clean)) {
+    const m = findNewsCore(text, core);
+    if (m) return { at: m.at, length: m.length, ending: core };
+  }
+  // 多词核心的最后一个词(도움이、조사):核心本身在句里被隔开时,
+  // 只高亮这个最具辨识度的词。
+  for (const core of newsGrammarCores(clean)) {
+    const words = core.split(/\s+/).filter((word) => word.length >= 2);
+    const last = words[words.length - 1];
+    if (!last || last === core) continue;
+    const m = findMatch(text, last) || findNewsCore(text, last);
+    if (m) return { at: m.at, length: m.length, ending: last };
+  }
+  return null;
+}
+
+// 在正文里找这个语法实际出现的第一句(高亮能定位到的那句),返回
+// { index, text, zh, at, length, ending }。找不到返回 null——不要
+// 编一句顶上。
+export function findNewsGrammarLine(pattern, lines) {
+  for (let i = 0; i < (lines || []).length; i++) {
+    const line = lines[i] || {};
+    const text = line.text || "";
+    if (!text) continue;
+    const hl = newsGrammarHighlight(text, pattern);
+    if (hl) return { index: i, text, zh: line.zh || "", ...hl };
+  }
+  return null;
+}
+
+const normNewsLine = (s) => String(s || "").replace(/\s+/g, "").replace(/[“”"']/g, "");
+
+// 给一个语法点贴上文中原句(高亮用):先认自带的 articleEx(备用文章
+// 人工核对过),核对不上再从正文里现找;都找不到就返回 null,详情
+// 里只显示讲解和其他例句,不硬标高亮。返回 { index, text, zh, at, length, ending }。
+export function resolveNewsGrammarArticleEx(point, article) {
+  const lines = article?.lines || [];
+  if (!lines.length) return null;
+  const baked = point?.articleEx?.text;
+  if (baked) {
+    const idx = lines.findIndex((line) => normNewsLine(line.text) === normNewsLine(baked) || normNewsLine(line.text).includes(normNewsLine(baked)));
+    if (idx !== -1) {
+      const hl = newsGrammarHighlight(lines[idx].text, point.pattern);
+      return { index: idx, text: lines[idx].text, zh: lines[idx].zh || point.articleEx.zh || "", ...(hl || { at: -1, length: 0 }) };
+    }
+  }
+  const found = findNewsGrammarLine(point.pattern, lines);
+  return found;
+}
+
+// 把 articleEx 贴到每个语法点上(运行时现场生成的语法走这一步,
+// 备用文章自带,也会在这里核对一遍)。就地改 detail.grammar。
+export function attachNewsGrammarArticleEx(points, article) {
+  for (const point of points || []) {
+    if (!point) continue;
+    const resolved = resolveNewsGrammarArticleEx(point, article);
+    point.articleEx = resolved ? { text: resolved.text, zh: resolved.zh || "", index: resolved.index, at: resolved.at, length: resolved.length } : null;
+  }
+  return points;
+}
+
+// 详情要用的全部数据:讲解、文中原句(带高亮位置和中文翻译)、其他
+// 例句(去掉和原句重复的那条)。原句找不到就 articleEx 为 null,详情
+// 里只显示讲解和例句,不硬标高亮。
+export function newsGrammarDetail(point, article, detail) {
+  const resolved = resolveNewsGrammarArticleEx(point, article);
+  const articleEx = resolved
+    ? { text: resolved.text, zh: newsGrammarArticleZh(article, detail, resolved.index), at: resolved.at, length: resolved.length }
+    : null;
+  const examples = (point.examples || []).filter((ex) => {
+    if (!ex?.text) return false;
+    if (articleEx && (normNewsLine(ex.text) === normNewsLine(articleEx.text) || normNewsLine(articleEx.text).includes(normNewsLine(ex.text)))) return false;
+    return true;
+  });
+  return { note: point?.note || "", articleEx, examples };
+}
+
+// 文中原句的中文翻译:优先用逐句翻译(lineZh),没有就用整篇翻译里
+// 对应的那行(整篇翻译第 0 行是标题,第 i+1 行是第 i 句)。都没有
+// 就返回 "",详情里只显示韩文原句。
+export function newsGrammarArticleZh(article, detail, index) {
+  const lineZh = detail?.lineZh?.[index];
+  if (lineZh) return lineZh;
+  const zhLines = String(detail?.zh || article?.zh || "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const lines = article?.lines || [];
+  if (zhLines.length === lines.length + 1 && zhLines[index + 1]) return zhLines[index + 1];
+  return "";
 }
 
 // 词源:一个词只分三类。外来语标来源的英语,汉字词标汉字,固有词标
@@ -239,6 +407,7 @@ export function newsDetail(article) {
       lineZh: [],
       lineZhState: "idle",
       lineZhOpen: {},
+      grammarOpen: -1,
       intro: article.intro || "",
       introState: article.intro ? "done" : "idle",
       learn: null,
