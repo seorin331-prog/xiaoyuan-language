@@ -721,6 +721,17 @@ body {
 /* 今日热点:每句下面的三个小按钮(翻译/讲解/收藏)都用可爱粉丸子,不要浏览器默认灰底。点开/已收藏是薄荷绿。 */
 .news-btn { display: inline-flex; align-items: center; gap: 4px; background: #FDE8EE; color: #6d3140; border: 2px dashed #F9A8B8; border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 700; box-shadow: 0 6px 14px #3d5a4814; white-space: nowrap; }
 .news-btn.on { background: #A8D5BA; color: #3D5A48; border-color: #A8D5BA; border-style: solid; }
+/* 今日热点 v2:本文语法只列清单(语法形式),点开一个才看详情。列表
+   是粉丸子按钮,详情是奶油底粉虚线卡片,文中原句里的语法带高光。 */
+.news-grammar-list { display: flex; flex-direction: column; gap: 8px; }
+.news-grammar-head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; background: #FDE8EE; color: #6d3140; border: 2px dashed #F9A8B8; border-radius: 999px; padding: 9px 14px; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.news-grammar-item.open .news-grammar-head { background: #A8D5BA; color: #3D5A48; border-color: #A8D5BA; border-style: solid; }
+.news-grammar-arrow { font-size: 11px; }
+.news-grammar-detail { background: #FFF9F0; border: 2px dashed #F9A8B8; border-radius: 16px; padding: 12px 14px; margin-top: 8px; }
+.news-grammar-detail p { margin: 6px 0; line-height: 1.7; }
+.news-grammar-detail h3 { font-size: 13px; margin: 10px 0 4px; color: #6d3140; }
+.news-grammar-article { background: #FDE8EE; border-radius: 12px; padding: 10px 12px; }
+.news-grammar-article p { margin: 4px 0; line-height: 1.8; }
 /* 今日热点:正文最前面的导读,一句话说清这篇讲什么。 */
 .news-intro { background: linear-gradient(135deg, #FDE8EE, #FFF6E3); border: 2px dashed #F9A8B8; border-radius: 16px; padding: 12px 16px; font-size: 13px; line-height: 1.7; color: #6d3140; margin: 0 0 14px; }
 .news-body .line-zh { margin: 2px 0 0; font-size: 13px; color: #6d3140; line-height: 1.7; }
