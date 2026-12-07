@@ -7,6 +7,7 @@ import { lookup, phrasesIn } from "./lexicon.js";
 import { addWord, hasWord, save, state } from "./store.js";
 import { ui } from "./session.js";
 import { detectSpeech, esc, linkify, toast } from "./util.js";
+import { formatEtymology, getNewsArticle, newsEtymologyPrompt, parseNewsEtymology } from "./news.js";
 
 export function closeSheet() {
   // 底页关了,它的临时状态(正在看哪句)也要清掉,不然下次在别处点
@@ -81,6 +82,7 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
     const shown = saveMeaning();
     body.innerHTML = `<p class="ipa">${esc([detail.pron, detail.pos].filter(Boolean).join(" · "))}</p>
     ${detail.meaning ? `<p>中文：${esc(detail.meaning)}</p>` : detail.loading ? "<p>正在查这个词的详细解释…</p>" : `<p>中文：${esc(shown || "这句里先看整句的中文。")}</p>`}
+    ${detail.ety ? `<p>${esc(detail.ety)}</p>` : ""}
     ${sentence ? `<p>课文原句：${esc(sentence)}${zh ? `<br>${esc(zh)}` : ""}</p>` : ""}
     ${detail.ai ? `<p class="sub">✦ 小源的讲解</p>` : ""}
     ${detail.root ? `<p>词根：${esc(detail.root)}</p>` : ""}
@@ -130,6 +132,30 @@ export async function openWord(word, lang, sentence = "", zh = "", opts = {}) {
       if (!parsed.meaning && !parsed.examples.length && !detail.meaning) {
         detail.error = "详细解释没查到，先看课文里的意思。";
       }
+    }
+    // 词源(韩语新闻页才现场问):先看缓存和这篇文章自带的,都没有
+    // 就问一次 AI,按词存进 state.newsEtymology,下次点同一个词
+    // 直接显示。拿不准的词 AI 会返回固有词,不会编一个来源出来。
+    if (lang === "ko") {
+      let ety = state.newsEtymology[word] || null;
+      const parts = (location.hash || "").replace(/^#/, "").split("?")[0].split("/").filter(Boolean);
+      if (!ety && parts[0] === "news" && parts[1]) {
+        const art = getNewsArticle(parts[1]);
+        ety = art?.words?.find((entry) => entry.word === word)?.ety || null;
+        if (!ety) {
+          try {
+            const raw = await askAI(newsEtymologyPrompt([{ word, sentence }]), 200);
+            ety = parseNewsEtymology(raw)[word] || null;
+          } catch {
+            ety = null;
+          }
+        }
+        if (ety) {
+          state.newsEtymology[word] = ety;
+          save();
+        }
+      }
+      detail.ety = ety ? formatEtymology(ety) : "";
     }
   } catch (error) {
     if (!detail.meaning) detail.error = error.message || "详细解释没查到，先看课文里的意思。";
