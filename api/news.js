@@ -43,8 +43,33 @@ function todayKey() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
 }
 
-function fallbackPayload() {
-  return { date: FALLBACK_DATE, source: "fallback", articles: fallbackArticles };
+function fallbackPayload(reason) {
+  return { date: FALLBACK_DATE, source: "fallback", reason: reason || "unknown", articles: fallbackArticles };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 抓取带重试:2026-12-17 线上曾静默退回备用文章,单次抓取失败
+// (热榜或正文)就会整天 fallback。热榜试 3 次、正文试 2 次,每次
+// 失败都记日志,别再悄悄退回。
+async function fetchWithRetry(url, { attempts, label }) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        headers: { "User-Agent": UA, Accept: "text/html,*/*" },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (res.ok) return res;
+      lastError = new Error(`HTTP ${res.status}`);
+      console.error(`[news] ${label} attempt ${attempt}/${attempts} failed: HTTP ${res.status} ${url}`);
+    } catch (error) {
+      lastError = error;
+      console.error(`[news] ${label} attempt ${attempt}/${attempts} failed: ${error?.name || error} ${url}`);
+    }
+    if (attempt < attempts) await sleep(300 * attempt * attempt);
+  }
+  throw lastError || new Error(`${label} fetch failed`);
 }
 
 // 热榜页按 Content-Type 的 charset 解码:现在是 EUC-KR,以后万一
@@ -128,19 +153,14 @@ export function pickCandidates(items, max = MAX_ARTICLES) {
 }
 
 async function fetchRanking() {
-  const res = await fetch(RANKING_URL, {
-    headers: { "User-Agent": UA, Accept: "text/html,*/*" },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) return [];
+  const res = await fetchWithRetry(RANKING_URL, { attempts: 3, label: "ranking" });
   const buffer = await res.arrayBuffer();
   return parseRanking(decodeRankingHtml(buffer, res.headers.get("content-type")));
 }
 
 async function fetchArticleBody(url) {
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) return null;
+    const res = await fetchWithRetry(url, { attempts: 2, label: "article" });
     const naver = extractNaverArticle(await res.text());
     if (!naver || !naver.paras.length) return null;
     return naver;
@@ -171,28 +191,34 @@ function pickWordsFor(text) {
 async function buildArticles() {
   const today = todayKey();
   const deadline = Date.now() + BUILD_DEADLINE_MS;
+  const stats = { rankingItems: 0, candidates: 0, tried: 0, rejected: {} };
+  const reject = (why) => { stats.rejected[why] = (stats.rejected[why] || 0) + 1; };
   let items;
   try {
     items = await fetchRanking();
-  } catch {
-    return null;
+  } catch (error) {
+    console.error(`[news] ranking fetch failed after retries: ${error?.message || error}`);
+    return { payload: null, reason: "ranking-fetch-failed", stats };
   }
-  if (!items.length) return null;
+  stats.rankingItems = items.length;
+  if (!items.length) {
+    console.error("[news] ranking page parsed to 0 items");
+    return { payload: null, reason: "ranking-empty", stats };
+  }
   const candidates = pickCandidates(items, MAX_CANDIDATES);
-  const articles = [];
-  for (const item of candidates.slice(0, MAX_CANDIDATES)) {
-    if (articles.length >= MAX_ARTICLES) break;
-    if (Date.now() > deadline) break;
+  stats.candidates = candidates.length;
+
+  const tryCandidate = async (item) => {
+    stats.tried += 1;
     const body = await fetchArticleBody(item.url);
-    if (!body) continue;
+    if (!body) { reject("body-fetch-or-extract-failed"); return null; }
     const text = body.paras.join("\n");
-    if (text.length < 800 || text.length > 4000) continue;
+    if (text.length < 800 || text.length > 4000) { reject("length-gate"); return null; }
     const lines = splitNewsSentences(text);
-    if (lines.length < 8) continue;
+    if (lines.length < 8) { reject("lines-gate"); return null; }
     const words = pickWordsFor(text);
-    if (words.length < 8) continue;
-    articles.push({
-      id: `news-${today}-${articles.length + 1}`,
+    if (words.length < 8) { reject("words-gate"); return null; }
+    return {
       date: body.date || today,
       title: body.title || item.title,
       url: item.url,
@@ -201,29 +227,67 @@ async function buildArticles() {
       words,
       zh: "",
       grammar: [],
-    });
+    };
+  };
+
+  // 并行抓正文(每批 5 篇):以前逐篇串行,慢的时候会撞总时限,
+  // 一篇都凑不齐就整天 fallback。按候选顺序取前 4 篇合格的。
+  const articles = [];
+  const BATCH = 5;
+  for (let i = 0; i < candidates.length && articles.length < MAX_ARTICLES; i += BATCH) {
+    if (Date.now() > deadline) { reject("deadline"); break; }
+    const batch = candidates.slice(i, i + BATCH);
+    const results = await Promise.all(batch.map(tryCandidate));
+    for (const article of results) {
+      if (article && articles.length < MAX_ARTICLES) {
+        articles.push({ id: `news-${today}-${articles.length + 1}`, ...article });
+      }
+    }
   }
-  if (!articles.length) return null;
-  return { date: today, source: "naver-ranking", articles };
+  if (!articles.length) {
+    console.error(`[news] no usable articles: ${JSON.stringify(stats)}`);
+    return { payload: null, reason: "no-usable-articles", stats };
+  }
+  if (articles.length < MAX_ARTICLES) {
+    console.error(`[news] only ${articles.length}/${MAX_ARTICLES} articles: ${JSON.stringify(stats)}`);
+  } else {
+    console.log(`[news] built ${articles.length} articles: ${JSON.stringify(stats)}`);
+  }
+  return { payload: { date: today, source: "naver-ranking", articles }, reason: null, stats };
 }
 
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
   if (req.method !== "GET") {
     res.statusCode = 405;
     return res.end(JSON.stringify({ error: "Method not allowed." }));
   }
   const today = todayKey();
   if (cache && cache.date === today && Date.now() - cache.at < CACHE_MS) {
+    res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=3600");
     return res.end(JSON.stringify(cache.payload));
   }
   try {
-    const payload = (await buildArticles()) || fallbackPayload();
-    cache = { at: Date.now(), date: today, payload };
-    return res.end(JSON.stringify(payload));
-  } catch {
-    cache = { at: Date.now(), date: today, payload: fallbackPayload() };
-    return res.end(JSON.stringify(cache.payload));
+    let { payload, reason } = await buildArticles();
+    if (!payload) {
+      // 整轮失败再试一轮,别让一次抖动毁掉一整天。
+      await sleep(1000);
+      ({ payload, reason } = await buildArticles());
+    }
+    if (payload) {
+      cache = { at: Date.now(), date: today, payload };
+      res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=3600");
+      return res.end(JSON.stringify(payload));
+    }
+    // 备用文章绝不缓存(内存和 CDN 都不):以前 fallback 被
+    // s-maxage=3600 + stale-while-revalidate=86400 缓存住,一次
+    // 抓取失败能让旧文章挂一整天。no-store 后下一次请求会重试。
+    console.error(`[news] serving fallback, reason=${reason}`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.end(JSON.stringify(fallbackPayload(reason)));
+  } catch (error) {
+    console.error(`[news] handler error: ${error?.stack || error}`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.end(JSON.stringify(fallbackPayload("handler-error")));
   }
 }
