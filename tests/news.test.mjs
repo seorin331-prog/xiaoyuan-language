@@ -763,3 +763,62 @@ test("news handler: non-GET returns 405", async () => {
   assert.equal(res.statusCode, 405);
   assert.equal(JSON.parse(chunks.join("")).error, "Method not allowed.");
 });
+
+// ---- 2026-12-18 修复:抓取重试 + fallback 不缓存 ----
+// 线上曾静默退回 12-07 备用文章:单次抓取失败就整天 fallback,
+// 还被 CDN 缓存住。现在热榜重试、fallback 带 reason 且 no-store,
+// 下一次请求会重新抓。
+async function callNewsWithHeaders() {
+  const chunks = [];
+  const res = {
+    statusCode: 200,
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    end(chunk) { chunks.push(chunk); },
+  };
+  await newsHandler({ method: "GET" }, res);
+  return { payload: JSON.parse(chunks.join("")), headers: res.headers };
+}
+
+test("news handler: transient ranking failures are retried and live articles still return", async () => {
+  _resetNewsCache();
+  let rankingCalls = 0;
+  const restore = stubFetch(async (url) => {
+    if (String(url).includes("ranking/popularDay")) {
+      rankingCalls += 1;
+      if (rankingCalls < 3) throw new Error("transient network error");
+      return mockRes({ body: RANKING_HTML });
+    }
+    return mockRes({ body: testArticleHtml("좋은 기사") });
+  });
+  try {
+    const { payload } = await callNewsWithHeaders();
+    assert.equal(payload.source, "naver-ranking");
+    assert.equal(payload.articles.length, 4);
+    assert.ok(rankingCalls >= 3, "ranking was retried");
+  } finally {
+    restore();
+  }
+});
+
+test("news handler: fallback carries a reason, is no-store, and the next request retries live", async () => {
+  _resetNewsCache();
+  let down = true;
+  const restore = stubFetch(async (url) => {
+    if (down) throw new Error("network down");
+    if (String(url).includes("ranking/popularDay")) return mockRes({ body: RANKING_HTML });
+    return mockRes({ body: testArticleHtml("좋은 기사") });
+  });
+  try {
+    const first = await callNewsWithHeaders();
+    assert.equal(first.payload.source, "fallback");
+    assert.equal(first.payload.reason, "ranking-fetch-failed");
+    assert.equal(first.headers["Cache-Control"], "no-store", "fallback must never be CDN-cached");
+    down = false;
+    const second = await callNewsWithHeaders();
+    assert.equal(second.payload.source, "naver-ranking", "fallback was not memory-cached; retry succeeds");
+    assert.equal(second.payload.articles.length, 4);
+  } finally {
+    restore();
+  }
+});
